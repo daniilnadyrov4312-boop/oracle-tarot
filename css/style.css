@@ -3151,32 +3151,21 @@ a:focus-visible {
   border-top: 0;
   padding-top: 6px;
 }
-.sit-block h3 {
+.sit-block > h2,
+.sit-block > h3 {
   margin: 0 0 10px;
   font-family: var(--serif);
   font-weight: 500;
   font-size: 22px;
   line-height: 1.15;
 }
-.sit-center-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px 10px;
+.sit-card-readings .reads {
+  grid-template-columns: minmax(0, 1fr);
+  margin-top: 0;
 }
-.sit-card-name {
-  font-family: var(--serif);
-  font-size: 24px;
-  line-height: 1.1;
-  color: var(--gold-bright);
-}
-.sit-meta { font-size: 11.5px; color: var(--muted-2); }
-.sit-short {
-  margin: 8px 0 0;
+.sit-card-readings .read-meaning {
   font-size: 14px;
-  line-height: 1.6;
-  color: #d6d0c6;
-  overflow-wrap: anywhere;
+  color: var(--ink);
 }
 .sit-prompt {
   margin: 0;
@@ -3191,31 +3180,6 @@ a:focus-visible {
   line-height: 1.5;
   color: var(--muted-2);
 }
-.sit-details,
-.sit-stats {
-  margin-top: 10px;
-  padding: 0 12px;
-  border: 1px solid var(--line-soft);
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.02);
-}
-.sit-details summary,
-.sit-stats summary {
-  display: flex;
-  align-items: center;
-  min-height: 44px;
-  font-size: 12px;
-  line-height: 1.4;
-  color: var(--muted);
-  cursor: pointer;
-}
-.sit-details p {
-  margin: 0 0 10px;
-  font-size: 13px;
-  line-height: 1.6;
-  color: var(--muted);
-}
-.sit-details p b { color: var(--gold-bright); font-weight: 500; }
 .sit-pairs { display: grid; gap: 10px; }
 .sit-pair {
   padding: 12px 14px;
@@ -3272,9 +3236,6 @@ a:focus-visible {
 }
 .sit-stats .summary {
   margin: 0;
-  padding: 12px 0;
-  border: 0;
-  background: none;
 }
 
 /* --- необязательный вопрос --- */
@@ -3337,9 +3298,7 @@ a:focus-visible {
   .trio-plus { font-size: 22px; }
   .situation-reading { max-width: none; }
   .sit-block { padding: 14px 0; }
-  .sit-block h3 { font-size: 20px; }
-  .sit-card-name { font-size: 21px; }
-  .sit-short { font-size: 13.5px; }
+  .sit-block > h2, .sit-block > h3 { font-size: 20px; }
   .sit-verdict { font-size: 13.5px; }
   .sit-pair { padding: 11px 12px; }
   .sit-together-text { font-size: 14px; }
@@ -3352,6 +3311,7 @@ a:focus-visible {
 }
 
 @media (min-width: 820px) {
+  .sit-card-readings .reads { grid-template-columns: repeat(auto-fit, minmax(245px, 1fr)); }
   .sit-pairs { grid-template-columns: 1fr 1fr; }
   .trio-row { max-width: 600px; }
   .trio-label { font-size: 15px; }

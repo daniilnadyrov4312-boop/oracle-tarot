@@ -703,16 +703,6 @@
     return null;
   }
 
-  function shortMeaning(card) {
-    var text = String(card.meaning || '').trim();
-    var m = text.match(/^[\s\S]*?[.!?](?=\s|$)/);
-    if (m && m[0].length >= 40) text = m[0];
-    if (text.length > 180) {
-      text = text.slice(0, 177).replace(/[ ,;:—–-]+\S*$/, '') + '…';
-    }
-    return text;
-  }
-
   function ruleByKind(kind) {
     var rules = (window.TAROT_REF && window.TAROT_REF.pairs && window.TAROT_REF.pairs.rules) || [];
     for (var i = 0; i < rules.length; i++) {
@@ -852,31 +842,20 @@
   function renderSituationReading(roles) {
     var left = roles[0], center = roles[1], right = roles[2];
     var leftCard = left.card, centerCard = center.card, rightCard = right.card;
+    var filled = roles.filter(function (role) { return role.card; });
     var html = '';
 
-    /* А. Ситуация */
-    html += '<section class="sit-block sit-situation"><h3>Ситуация</h3>';
-    if (centerCard) {
-      var centerEl = ELEMENTS[centerCard.element];
-      html += '<div class="sit-center-head">' +
-        '<span class="sit-card-name">' + escapeHTML(centerCard.name) + '</span>' +
-        '<span class="sit-meta">' + escapeHTML(suitLabel(centerCard)) +
-          (centerEl ? ' · ' + escapeHTML(centerEl.name) : '') + '</span>' +
-      '</div>' +
-      '<p class="sit-short">' + escapeHTML(shortMeaning(centerCard)) + '</p>' +
-      '<details class="sit-details">' +
-        '<summary>Полное значение и совет</summary>' +
-        '<p>' + centerCard.meaning + '</p>' +
-        '<p><b>Совет:</b> ' + centerCard.advice + '</p>' +
-      '</details>';
+    if (filled.length) {
+      html += '<section class="sit-block sit-card-readings">' +
+        '<h2>Значения карт</h2>' +
+        '<div class="reads">' + filled.map(function (role) {
+          return readGroupHTML(role.slot);
+        }).join('') + '</div></section>';
     } else {
-      html += '<p class="sit-prompt"><b>Начните с центральной карты</b> — она описывает ситуацию. ' +
-        'Заполненные боковые карты останутся на месте.</p>';
+      html += '<p class="sit-block sit-prompt"><b>Начните с центральной карты</b> — она описывает ситуацию.</p>';
     }
-    html += '</section>';
 
-    /* Б. Что добавляют боковые карты */
-    if (leftCard || centerCard || rightCard) {
+    if (filled.length) {
       html += '<section class="sit-block sit-sides"><h3>Что добавляют боковые карты</h3>';
       if (centerCard) {
         html += '<p class="sit-note">Две пары: «левая ↔ центр» и «центр ↔ правая». ' +
@@ -893,27 +872,21 @@
       html += '</section>';
     }
 
-    /* В. Вместе — только когда есть все три карты */
     if (leftCard && centerCard && rightCard) {
       var leftInfo = pairInfo('left', leftCard, centerCard);
       var rightInfo = pairInfo('right', rightCard, centerCard);
-      var titles = [];
-      [leftInfo, rightInfo].forEach(function (info) {
-        if (info.rule && info.rule.title && titles.indexOf(info.rule.title) === -1) {
-          titles.push(info.rule.title);
-        }
-      });
 
       html += '<section class="sit-block sit-together">' +
         '<h3>Вместе</h3>' +
         '<p class="sit-together-text">' + togetherText(leftInfo, rightInfo) + '</p>' +
-        (titles.length ? '<p class="sit-rule">' + (titles.length > 1 ? 'Правила: ' : 'Правило: ') +
-          titles.map(escapeHTML).join(' · ') + '.</p>' : '') +
-        '<details class="sit-stats">' +
-          '<summary>Масти и стихии — подробности</summary>' +
-          '<p class="sit-note">Считаются три карты расклада, без уточнений.</p>' +
-          summaryHTML([leftCard, centerCard, rightCard], { hideTitle: true }) +
-        '</details>' +
+      '</section>';
+    }
+
+    if (filled.length >= 2) {
+      html += '<section class="sit-block sit-stats">' +
+        '<h3>Масти и стихии</h3>' +
+        '<p class="sit-note">Учитываются выбранные карты тройки, без уточнений.</p>' +
+        summaryHTML(filled.map(function (role) { return role.card; }), { hideTitle: true }) +
       '</section>';
     }
 
