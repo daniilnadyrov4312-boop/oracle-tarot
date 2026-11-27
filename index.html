@@ -111,6 +111,7 @@
       <div class="board-actions">
         <button class="b-btn b-btn--primary" id="addCardBtn" type="button">+ Карта</button>
         <button class="b-btn b-btn--gold" id="readingsBtn" type="button">Трактовка</button>
+        <button class="b-btn" id="trioViewBtn" type="button" hidden>Поле</button>
         <button class="b-btn js-desktop-action" id="addSlotBtn" type="button">+ Позиция</button>
         <button class="b-btn js-desktop-action" id="alignBtn" type="button">Выровнять</button>
         <button class="b-btn js-desktop-action" id="shareBoard" type="button">Ссылка</button>
@@ -128,6 +129,16 @@
       <button type="button" data-view="list" class="is-active">Позиции</button>
       <button type="button" data-view="field">Поле</button>
     </div>
+
+    <div class="trio-view" id="trioView" hidden></div>
+    <div class="situation-reading" id="situationReading" hidden></div>
+
+    <details class="question-box" id="questionBox" hidden>
+      <summary>Вопрос к раскладу <span>необязательно</span></summary>
+      <label class="question-label" for="questionInput">Что хотите понять по этому раскладу</label>
+      <textarea id="questionInput" rows="2" maxlength="300" placeholder="Например: стоит ли менять работу?"></textarea>
+      <p class="question-hint">Вопрос остаётся на этом устройстве и не попадает в ссылку.</p>
+    </details>
 
     <div class="board-list" id="boardList"></div>
 

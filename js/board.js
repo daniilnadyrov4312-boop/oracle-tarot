@@ -126,7 +126,7 @@
   }
 
   var TEMPLATES = [
-    { id: 'situation3', name: '3 карты', note: 'ситуация и дополнения' },
+    { id: 'situation3', name: 'Расклад на ситуацию', note: 'центр и два дополнения' },
     { id: 'ppf3', name: '3 карты', note: 'прошлое · настоящее · будущее' },
     { id: 'five', name: '5 карт', note: 'ситуация и итог' },
     { id: 'grid9', name: '9 карт', note: 'мысли · чувства · действия' },
@@ -266,6 +266,7 @@
     board.selected = null;
     board.reparent = null;
     board.settingsOpen = false;
+    board.view = templateId === 'situation3' ? 'trio' : 'list';
     var defs = templateId === 'months' ? monthDefs(board.meta.monthCount) :
       (templateId === 'free' ? [] : tplDefs(templateId));
     board.slots = defs.map(function (d) {
@@ -311,6 +312,7 @@
     board.selected = null;
     board.reparent = null;
     board.settingsOpen = false;
+    board.view = board.template === 'situation3' ? 'trio' : 'list';
   }
 
   function saveBoard() {
@@ -362,6 +364,7 @@
     renderSettings();
     renderCanvas();
     renderList();
+    renderSituation();
     renderNodeBar();
     renderReparentHint();
     updateStatus();
@@ -376,6 +379,8 @@
     }).join('');
     $('#tplName').textContent = tpl.name;
     $('#tplNote').textContent = tpl.note;
+    var changeBtn = $('#changeTemplate');
+    if (changeBtn) changeBtn.textContent = board.template === 'situation3' ? 'Шаблоны' : 'Сменить';
   }
 
   function renderPeriod() {
@@ -645,11 +650,358 @@
     }).join('');
   }
 
+  /* ---------- «Расклад на ситуацию»: роли по колонкам шаблона ---------- */
+  var QUESTION_KEY = 'oracle-situation-question';
+  var SITUATION_ROLES = [
+    { key: 'left', col: 0 },
+    { key: 'center', col: 1, center: true },
+    { key: 'right', col: 2 }
+  ];
+
+  function isSituation() { return board.template === 'situation3'; }
+
+  function situationDef(key) {
+    var defs = tplDefs('situation3');
+    for (var i = 0; i < SITUATION_ROLES.length; i++) {
+      if (SITUATION_ROLES[i].key === key) return defs[SITUATION_ROLES[i].col];
+    }
+    return defs[0];
+  }
+
+  /* роль ищем только по колонке шаблона: подпись, порядок и координаты не важны */
+  function findRoleSlot(role) {
+    var found = null;
+    board.slots.forEach(function (s) {
+      if (found || s.parentId) return;
+      if (s.col === role.col) found = s;
+    });
+    return found;
+  }
+
+  function situationRoles() {
+    return SITUATION_ROLES.map(function (role) {
+      var slot = findRoleSlot(role);
+      return {
+        key: role.key,
+        center: !!role.center,
+        slot: slot,
+        card: slot && slot.cardId ? byId[slot.cardId] : null
+      };
+    });
+  }
+
+  function isRoleSlot(slot) {
+    for (var i = 0; i < SITUATION_ROLES.length; i++) {
+      if (findRoleSlot(SITUATION_ROLES[i]) === slot) return true;
+    }
+    return false;
+  }
+
+  function roleByKey(key) {
+    var roles = situationRoles();
+    for (var i = 0; i < roles.length; i++) if (roles[i].key === key) return roles[i];
+    return null;
+  }
+
+  function shortMeaning(card) {
+    var text = String(card.meaning || '').trim();
+    var m = text.match(/^[\s\S]*?[.!?](?=\s|$)/);
+    if (m && m[0].length >= 40) text = m[0];
+    if (text.length > 180) {
+      text = text.slice(0, 177).replace(/[ ,;:—–-]+\S*$/, '') + '…';
+    }
+    return text;
+  }
+
+  function ruleByKind(kind) {
+    var rules = (window.TAROT_REF && window.TAROT_REF.pairs && window.TAROT_REF.pairs.rules) || [];
+    for (var i = 0; i < rules.length; i++) {
+      if (rules[i].kind === kind) return rules[i];
+    }
+    return { kind: kind, title: '', text: '' };
+  }
+
+  function effectWord(kind) {
+    if (kind === 'clash') return 'ослабляется';
+    if (kind === 'friend') return 'усиливается';
+    if (kind === 'neutral') return 'не усиливается и не ослабляется';
+    return '';
+  }
+
+  function sideVerdict(side, kind) {
+    var who = side === 'left' ? 'Слева' : 'Справа';
+    if (kind === 'same') return who + ' та же стихия, что у центра — карта звучит в полную силу.';
+    return who + ' стихия центральной карты ' + effectWord(kind) + '.';
+  }
+
+  function pairInfo(side, sideCard, centerCard) {
+    var info = {
+      ready: !!(sideCard && centerCard),
+      kind: 'unknown',
+      rule: null,
+      ambiguous: false,
+      verdict: ''
+    };
+    if (!info.ready) return info;
+    if (!ELEMENTS[sideCard.element] || !ELEMENTS[centerCard.element]) {
+      info.ambiguous = true;
+      return info;
+    }
+    var rel = elementRelation(sideCard, centerCard);
+    info.kind = rel.kind;
+    info.rule = ruleByKind(rel.kind);
+    info.verdict = sideVerdict(side, rel.kind);
+    return info;
+  }
+
+  function pairCardsHTML(first, second) {
+    function one(card) {
+      var el = ELEMENTS[card.element];
+      return '<b>' + escapeHTML(card.name) + '</b>' +
+        '<span class="sit-el"> · ' + escapeHTML(suitLabel(card)) +
+        (el ? ' · ' + escapeHTML(el.name) : '') + '</span>';
+    }
+    return '<p class="sit-pair-cards">' + one(first) +
+      '<span class="sep">↔</span>' + one(second) + '</p>';
+  }
+
+  function pairBlockHTML(title, side, sideCard, centerCard, missingLabel) {
+    var info = pairInfo(side, sideCard, centerCard);
+    if (!info.ready) {
+      var missing = !centerCard ? 'центральной карты' :
+        'карты в позиции «' + escapeHTML(missingLabel) + '»';
+      return '<article class="sit-pair is-missing">' +
+        '<div class="sit-pair-head"><span class="sit-pair-title">' + title + '</span></div>' +
+        '<p class="sit-verdict">Не хватает ' + missing + '.</p>' +
+      '</article>';
+    }
+    if (info.ambiguous) {
+      return '<article class="sit-pair">' +
+        '<div class="sit-pair-head"><span class="sit-pair-title">' + title + '</span></div>' +
+        pairCardsHTML(side === 'left' ? sideCard : centerCard, side === 'left' ? centerCard : sideCard) +
+        '<p class="sit-verdict">Однозначного вывода нет: у одной из карт не указана стихия.</p>' +
+      '</article>';
+    }
+    var ruleTitle = info.rule.title;
+    var ruleText = info.rule.text ? ' — ' + escapeHTML(info.rule.text) : '';
+    return '<article class="sit-pair">' +
+      '<div class="sit-pair-head">' +
+        '<span class="sit-pair-title">' + title + '</span>' +
+        (ruleTitle ? '<span class="pair-rel pair-rel--' + info.kind + '">' +
+          escapeHTML(ruleTitle) + '</span>' : '') +
+      '</div>' +
+      pairCardsHTML(side === 'left' ? sideCard : centerCard, side === 'left' ? centerCard : sideCard) +
+      '<p class="sit-verdict">' + info.verdict + '</p>' +
+      (ruleTitle ? '<span class="sit-rule">Правило: <b>' + escapeHTML(ruleTitle) + '</b>' + ruleText + '</span>' : '') +
+    '</article>';
+  }
+
+  function togetherText(leftInfo, rightInfo) {
+    if (leftInfo.ambiguous || rightInfo.ambiguous) {
+      return 'Однозначного вывода по стихиям нет: для одной из карт не указана стихия.';
+    }
+    if (leftInfo.kind === rightInfo.kind) {
+      if (leftInfo.kind === 'same') {
+        return 'Слева и справа та же стихия, что у центра — карты звучат в полную силу.';
+      }
+      return 'Слева и справа стихия центральной карты ' + effectWord(leftInfo.kind) + '.';
+    }
+    var leftPart = leftInfo.kind === 'same' ? 'та же стихия, что у центра' :
+      'стихия центральной карты ' + effectWord(leftInfo.kind);
+    var rightPart = rightInfo.kind === 'same' ? 'та же, что у центра' : effectWord(rightInfo.kind);
+    return 'Слева ' + leftPart + ', справа — ' + rightPart + '.';
+  }
+
+  function roleCardHTML(role) {
+    var slot = role.slot;
+    var card = role.card;
+    var label = slot ? slotLabel(slot) : situationDef(role.key).label;
+    var clars = slot ? childrenOf(slot.id).filter(function (k) { return k.cardId; }) : [];
+    var cls = 'trio-slot' + (card ? ' is-filled' : ' is-empty') + (role.center ? ' is-center' : '') +
+      (board.reparent && card ? ' is-target' : '');
+    var accent = card && SUITS[card.suit] ? SUITS[card.suit].color : 'var(--gold)';
+    var art = card
+      ? '<span class="trio-emblem" style="--accent:' + accent + '">' + emblemSVG(card) + '</span>' +
+        '<img src="' + cardImage(card) + '" alt="" loading="lazy" draggable="false" ' +
+          'onload="this.classList.add(\'is-loaded\')" onerror="this.remove()">'
+      : '<span class="trio-plus" aria-hidden="true">+</span>';
+    var aria = card
+      ? label + ': ' + card.name + '. Открыть действия'
+      : 'Выбрать карту: ' + label;
+
+    return '<div class="' + cls + '">' +
+      '<button class="trio-card" type="button" data-role-card="' + role.key + '"' +
+        (slot ? ' data-trio-slot="' + slot.id + '"' : '') +
+        ' aria-label="' + escapeHTML(aria) + '">' +
+        '<span class="trio-art" style="--accent:' + accent + '">' + art +
+          (role.center ? '<span class="trio-role">центр</span>' : '') +
+          (card ? '<span class="trio-dot" aria-hidden="true">⋯</span>' : '') +
+        '</span>' +
+        '<span class="trio-label">' + escapeHTML(label) + '</span>' +
+        (card ? '<span class="trio-name">' + escapeHTML(card.name) + '</span>' : '') +
+      '</button>' +
+      (clars.length ? '<div class="trio-clars">' + clars.map(function (k) {
+        var c = byId[k.cardId];
+        return '<button class="trio-clar" type="button" data-clar="' + k.id + '" ' +
+          'aria-label="Уточнение ' + escapeHTML(c.name) + ': действия">' +
+          escapeHTML(c.name) + '</button>';
+      }).join('') + '</div>' : '') +
+    '</div>';
+  }
+
+  function renderSituationReading(roles) {
+    var left = roles[0], center = roles[1], right = roles[2];
+    var leftCard = left.card, centerCard = center.card, rightCard = right.card;
+    var html = '';
+
+    /* А. Ситуация */
+    html += '<section class="sit-block sit-situation"><h3>Ситуация</h3>';
+    if (centerCard) {
+      var centerEl = ELEMENTS[centerCard.element];
+      html += '<div class="sit-center-head">' +
+        '<span class="sit-card-name">' + escapeHTML(centerCard.name) + '</span>' +
+        '<span class="sit-meta">' + escapeHTML(suitLabel(centerCard)) +
+          (centerEl ? ' · ' + escapeHTML(centerEl.name) : '') + '</span>' +
+      '</div>' +
+      '<p class="sit-short">' + escapeHTML(shortMeaning(centerCard)) + '</p>' +
+      '<details class="sit-details">' +
+        '<summary>Полное значение и совет</summary>' +
+        '<p>' + centerCard.meaning + '</p>' +
+        '<p><b>Совет:</b> ' + centerCard.advice + '</p>' +
+      '</details>';
+    } else {
+      html += '<p class="sit-prompt"><b>Начните с центральной карты</b> — она описывает ситуацию. ' +
+        'Заполненные боковые карты останутся на месте.</p>';
+    }
+    html += '</section>';
+
+    /* Б. Что добавляют боковые карты */
+    if (leftCard || centerCard || rightCard) {
+      html += '<section class="sit-block sit-sides"><h3>Что добавляют боковые карты</h3>';
+      if (centerCard) {
+        html += '<p class="sit-note">Две пары: «левая ↔ центр» и «центр ↔ правая». ' +
+          'Уточнения в расчёт не входят.</p>' +
+          '<div class="sit-pairs">' +
+            pairBlockHTML('Левая ↔ Центр', 'left', leftCard, centerCard,
+              left.slot ? slotLabel(left.slot) : situationDef(left.key).label) +
+            pairBlockHTML('Центр ↔ Правая', 'right', rightCard, centerCard,
+              right.slot ? slotLabel(right.slot) : situationDef(right.key).label) +
+          '</div>';
+      } else {
+        html += '<p class="sit-prompt">Пары появятся, когда будет выбрана центральная карта.</p>';
+      }
+      html += '</section>';
+    }
+
+    /* В. Вместе — только когда есть все три карты */
+    if (leftCard && centerCard && rightCard) {
+      var leftInfo = pairInfo('left', leftCard, centerCard);
+      var rightInfo = pairInfo('right', rightCard, centerCard);
+      var titles = [];
+      [leftInfo, rightInfo].forEach(function (info) {
+        if (info.rule && info.rule.title && titles.indexOf(info.rule.title) === -1) {
+          titles.push(info.rule.title);
+        }
+      });
+
+      html += '<section class="sit-block sit-together">' +
+        '<h3>Вместе</h3>' +
+        '<p class="sit-together-text">' + togetherText(leftInfo, rightInfo) + '</p>' +
+        (titles.length ? '<p class="sit-rule">' + (titles.length > 1 ? 'Правила: ' : 'Правило: ') +
+          titles.map(escapeHTML).join(' · ') + '.</p>' : '') +
+        '<details class="sit-stats">' +
+          '<summary>Масти и стихии — подробности</summary>' +
+          '<p class="sit-note">Считаются три карты расклада, без уточнений.</p>' +
+          summaryHTML([leftCard, centerCard, rightCard], { hideTitle: true }) +
+        '</details>' +
+      '</section>';
+    }
+
+    return html;
+  }
+
+  function renderSituation() {
+    var trio = $('#trioView');
+    var reading = $('#situationReading');
+    if (!trio || !reading) return;
+    if (!isSituation()) {
+      trio.innerHTML = '';
+      reading.innerHTML = '';
+      return;
+    }
+    var roles = situationRoles();
+    var extras = mains().filter(function (s) { return !isRoleSlot(s); });
+    var html = '<h2 class="trio-title">' + escapeHTML(templateById('situation3').name) + '</h2>' +
+      '<div class="trio-row">' + roles.map(roleCardHTML).join('') + '</div>';
+    if (extras.length) {
+      html += '<div class="trio-extras">' +
+        '<div class="trio-extras-head">Дополнительные позиции</div>' +
+        extras.map(rowHTML).join('') +
+      '</div>';
+    }
+    trio.innerHTML = html;
+    reading.innerHTML = renderSituationReading(roles);
+    requestAnimationFrame(function () {
+      $$('.bar-fill', reading).forEach(function (el) { el.style.width = el.dataset.w + '%'; });
+    });
+  }
+
+  function setBoardView(view) {
+    board.view = view;
+    if (isSituation()) renderSituation();
+    applyView();
+    if (view === 'field') {
+      var wrap = $('#boardWrap');
+      requestAnimationFrame(function () {
+        if (!wrap || wrap.hidden) return;
+        if (window.matchMedia('(max-width: 767px)').matches) wrap.scrollLeft = 0;
+        else centerBoard();
+      });
+    }
+  }
+
+
   function applyView() {
     var mobile = window.matchMedia('(max-width: 767px)').matches;
+    var page = $('#tab-table');
+    var situation = isSituation();
     var toggle = $('#boardViewToggle');
     var wrap = $('#boardWrap');
+    var trioBtn = $('#trioViewBtn');
+    var addBtn = $('#addCardBtn');
+    var readBtn = $('#readingsBtn');
+    var trio = $('#trioView');
+    var sitRead = $('#situationReading');
+    var question = $('#questionBox');
+
+    if (page) page.classList.toggle('is-situation', situation);
+    if (trioBtn) {
+      trioBtn.hidden = !situation;
+      trioBtn.textContent = board.view === 'field' ? 'Расклад' : 'Поле';
+    }
+
+    if (situation) {
+      var field = board.view === 'field';
+      if (toggle) toggle.hidden = true;
+      if (trio) trio.hidden = field;
+      if (sitRead) sitRead.hidden = field;
+      if (question) question.hidden = field;
+      if (listEl) listEl.hidden = true;
+      if (wrap) wrap.hidden = !field;
+      if (addBtn) addBtn.hidden = !field;
+      if (readBtn) readBtn.hidden = !field || !board.slots.some(function (s) { return s.cardId; });
+      if (readingsEl) readingsEl.hidden = !field;
+      if (nodeBar && !field) nodeBar.hidden = true;
+      return;
+    }
+
+    if (trio) trio.hidden = true;
+    if (sitRead) sitRead.hidden = true;
+    if (question) question.hidden = true;
+    if (readingsEl) readingsEl.hidden = false;
+    if (addBtn) addBtn.hidden = false;
     if (toggle) toggle.hidden = !mobile;
+
     if (!mobile) {
       if (listEl) listEl.hidden = true;
       if (wrap) wrap.hidden = false;
@@ -678,9 +1030,14 @@
     var filled = board.slots.filter(function (s) { return s.cardId; }).length;
     var clar = board.slots.filter(function (s) { return s.parentId && s.cardId; }).length;
     var extra = board.slots.length - mains().length;
-    var text = filled + ' из ' + board.slots.length + ' карт' +
-      (clar ? ' · уточнений: ' + clar : '') +
-      (extra && !clar ? ' · дополнительных позиций: ' + extra : '');
+    var text;
+    if (isSituation() && board.view !== 'field') {
+      text = situationRoles().filter(function (r) { return r.card; }).length + ' из 3 карт';
+    } else {
+      text = filled + ' из ' + board.slots.length + ' карт' +
+        (clar ? ' · уточнений: ' + clar : '') +
+        (extra && !clar ? ' · дополнительных позиций: ' + extra : '');
+    }
     $('#boardStatus').textContent = text;
     var readingsBtn = $('#readingsBtn');
     if (readingsBtn) readingsBtn.hidden = filled === 0;
@@ -706,7 +1063,8 @@
   }
 
   function focusSlot(id) {
-    var el = document.querySelector('[data-slot-main="' + id + '"]') ||
+    var el = document.querySelector('[data-trio-slot="' + id + '"]') ||
+      document.querySelector('[data-slot-main="' + id + '"]') ||
       document.querySelector('.slot[data-id="' + id + '"]');
     if (el) {
       try { el.focus({ preventScroll: true }); } catch (e) { el.focus(); }
@@ -771,6 +1129,10 @@
 
   /* ---------- выделение ---------- */
   function renderNodeBar() {
+    if (isSituation() && board.view !== 'field') {
+      nodeBar.hidden = true;
+      return;
+    }
     var s = board.selected ? slotById(board.selected) : null;
     if (!s) { nodeBar.hidden = true; return; }
     var card = s.cardId ? byId[s.cardId] : null;
@@ -827,6 +1189,7 @@
     board.reparent = slot.id;
     board.selected = slot.id;
     boardEl.classList.add('is-reparenting');
+    renderSituation();
     renderList();
     renderReparentHint();
     announce('Нажмите карту-родителя в списке или на поле');
@@ -835,6 +1198,7 @@
   function cancelReparent() {
     board.reparent = null;
     boardEl.classList.remove('is-reparenting');
+    renderSituation();
     renderList();
     renderReparentHint();
     announce('Перенос уточнения отменён');
@@ -903,7 +1267,16 @@
   function placeCard(cardId) {
     var p = board.picker;
     var focusId = null;
-    if (p.mode === 'add') {
+    var roleFocus = null;
+    if (p.mode === 'role') {
+      var def = situationDef(p.role);
+      var roleSlot = makeSlot(def.label, def.x, def.y, { col: def.col });
+      roleSlot.cardId = cardId;
+      board.slots.push(roleSlot);
+      board.selected = roleSlot.id;
+      focusId = roleSlot.id;
+      roleFocus = p.role;
+    } else if (p.mode === 'add') {
       var pos = nextFreePosition();
       var s = makeSlot('Позиция ' + (mains().length + 1), pos.x, pos.y);
       s.cardId = cardId;
@@ -914,7 +1287,7 @@
       var parent = slotById(p.slotId);
       if (parent) {
         addClarifier(parent, cardId);
-        focusId = board.selected;
+        focusId = parent.id;
       }
     } else {
       var slot = slotById(p.slotId);
@@ -922,12 +1295,40 @@
     }
     endDialog(pickerEl, false);
     document.body.classList.remove('picker-open');
-    board.picker = { mode: null, slotId: null };
+    board.picker = { mode: null, slotId: null, role: null };
     refresh();
-    if (focusId) focusSlot(focusId);
+    if (roleFocus) {
+      var roleEl = document.querySelector('[data-role-card="' + roleFocus + '"]');
+      if (roleEl) {
+        try { roleEl.focus({ preventScroll: true }); } catch (e) { }
+      }
+    } else if (focusId) {
+      focusSlot(focusId);
+    }
+  }
+
+  function alignSituation() {
+    var defs = tplDefs('situation3');
+    var extraIndex = 0;
+    mains().forEach(function (s) {
+      var d = (s.col === 0 || s.col === 1 || s.col === 2) ? defs[s.col] : null;
+      if (d) {
+        s.x = d.x;
+        s.y = d.y;
+      } else {
+        s.x = 70 + (extraIndex % 4) * COL;
+        s.y = 320 + Math.floor(extraIndex / 4) * ROW;
+        extraIndex++;
+      }
+      childrenOf(s.id).forEach(function (k, j) {
+        k.x = s.x + 16 + j * 14;
+        k.y = s.y + NODE_H + 54 + j * (CARD_H + 34);
+      });
+    });
   }
 
   function alignBoard() {
+    if (board.template === 'situation3') { alignSituation(); return; }
     if (board.template === 'months') syncMonths();
     var list = mains();
     var defs = board.template === 'months' ? monthDefs(board.meta.monthCount) :
@@ -1095,14 +1496,15 @@
   function pickerTitle() {
     var p = board.picker;
     var s = p.slotId ? slotById(p.slotId) : null;
+    if (p.mode === 'role') return situationDef(p.role).label;
     if (p.mode === 'clarify' && s) return 'Уточнение к «' + slotLabel(s) + '»';
     if (p.mode === 'add') return 'Новая позиция';
     if (s) return slotLabel(s);
     return 'Выберите карту';
   }
 
-  function openPicker(mode, slotId, trigger) {
-    board.picker = { mode: mode, slotId: slotId || null };
+  function openPicker(mode, slotId, trigger, roleKey) {
+    board.picker = { mode: mode, slotId: slotId || null, role: roleKey || null };
     $('#bpickerPos').textContent = pickerTitle();
     var s = slotId ? slotById(slotId) : null;
     $('#bpickerRemove').hidden = !(s && s.cardId);
@@ -1115,7 +1517,7 @@
   function closePicker(restoreFocus) {
     endDialog(pickerEl, restoreFocus);
     document.body.classList.remove('picker-open');
-    board.picker = { mode: null, slotId: null };
+    board.picker = { mode: null, slotId: null, role: null };
   }
 
   function renderPickerGrid(query) {
@@ -1304,8 +1706,8 @@
         '<b>' + t.name + (current ? ' · текущий' : '') + '</b>' +
         '<span>' + t.note + '</span></button>';
     }).join('') +
-      '<p class="dlg-note">Два шаблона «3 карты» различаются назначением: «ситуация и дополнения» ' +
-      'или «прошлое · настоящее · будущее».</p>';
+      '<p class="dlg-note">«Расклад на ситуацию» — центр и два дополнения; ' +
+      '«3 карты» — прошлое · настоящее · будущее.</p>';
     beginDialog($('#templateDlg'), trigger);
   }
 
@@ -1422,6 +1824,11 @@
     if (!window.confirm(text)) return;
     deleteSlot(id);
     refresh();
+    if (isSituation() && board.view !== 'field') {
+      var roleBtn = document.querySelector('.trio-card');
+      if (roleBtn) { try { roleBtn.focus({ preventScroll: true }); } catch (e) { } }
+      return;
+    }
     var next = document.querySelector('.slot-row-main, .slot-row-menu');
     if (next) { try { next.focus({ preventScroll: true }); } catch (e) { } }
   }
@@ -1437,6 +1844,18 @@
     pickerSearch = $('#bpickerSearch');
     textModal = $('#textModal');
     if (!boardEl) return;
+
+    /* необязательный вопрос: только локально, в ссылку и снимок не попадает */
+    var questionInput = $('#questionInput');
+    if (questionInput) {
+      try {
+        var savedQuestion = localStorage.getItem(QUESTION_KEY);
+        if (savedQuestion) questionInput.value = savedQuestion;
+      } catch (e) { }
+      questionInput.addEventListener('input', function () {
+        try { localStorage.setItem(QUESTION_KEY, questionInput.value); } catch (e) { }
+      });
+    }
 
     boardEl.addEventListener('pointerdown', onPointerDown);
     boardEl.addEventListener('pointermove', onPointerMove);
@@ -1651,6 +2070,55 @@
       }
     });
 
+    /* тройка «Расклад на ситуацию» */
+    var trioEl = $('#trioView');
+    if (trioEl) trioEl.addEventListener('click', function (e) {
+      var roleBtn = e.target.closest('[data-role-card]');
+      if (roleBtn) {
+        var role = roleByKey(roleBtn.dataset.roleCard);
+        if (!role) return;
+        if (board.reparent) {
+          if (role.slot) chooseParent(role.slot.id);
+          else announce('Выберите карту-родителя');
+          return;
+        }
+        if (role.slot && role.card) {
+          selectSlot(role.slot.id);
+          openSlotDialog(role.slot.id, roleBtn);
+        } else if (role.slot) {
+          openPicker('fill', role.slot.id, roleBtn);
+        } else {
+          openPicker('role', null, roleBtn, role.key);
+        }
+        return;
+      }
+      var clarBtn = e.target.closest('[data-clar]');
+      if (clarBtn) {
+        selectSlot(clarBtn.dataset.clar);
+        openSlotDialog(clarBtn.dataset.clar, clarBtn);
+        return;
+      }
+      var extraMenu = e.target.closest('[data-slot-menu]');
+      if (extraMenu) {
+        markListSelection(extraMenu.dataset.slotMenu);
+        openSlotDialog(extraMenu.dataset.slotMenu, extraMenu);
+        return;
+      }
+      var extraMain = e.target.closest('[data-slot-main]');
+      if (extraMain) {
+        var extraId = extraMain.dataset.slotMain;
+        var extraSlot = slotById(extraId);
+        if (!extraSlot) return;
+        if (board.reparent) { chooseParent(extraId); return; }
+        if (extraSlot.cardId) {
+          markListSelection(extraId);
+          openSlotDialog(extraId, extraMain);
+        } else {
+          openPicker('fill', extraId, extraMain);
+        }
+      }
+    });
+
     /* диалог позиции */
     var slotDlg = $('#slotDlg');
     if (slotDlg) slotDlg.addEventListener('click', function (e) {
@@ -1661,7 +2129,9 @@
       var s = slotById(id);
       if (!s) { endDialog(slotDlg); return; }
       var act = btn.dataset.slotAct;
-      var rowEl = document.querySelector('[data-slot-main="' + id + '"]') ||
+      var rowEl = document.querySelector('[data-trio-slot="' + id + '"]') ||
+        document.querySelector('[data-clar="' + id + '"]') ||
+        document.querySelector('[data-slot-main="' + id + '"]') ||
         document.querySelector('[data-slot-menu="' + id + '"]') || btn;
       if (act === 'delete') { endDialog(slotDlg, false); deleteWithConfirm(id); return; }
       if (act === 'reparent') { endDialog(slotDlg, false); startReparent(s); return; }
@@ -1754,21 +2224,16 @@
       saveBoard();
     });
 
-    /* вид «Позиции / Поле» */
+    /* вид «Позиции / Поле» и «Поле» для тройки */
     var viewToggle = $('#boardViewToggle');
     if (viewToggle) viewToggle.addEventListener('click', function (e) {
       var btn = e.target.closest('[data-view]');
       if (!btn) return;
-      board.view = btn.dataset.view === 'field' ? 'field' : 'list';
-      applyView();
-      if (board.view === 'field') {
-        var wrap = $('#boardWrap');
-        requestAnimationFrame(function () {
-          if (!wrap || wrap.hidden) return;
-          if (window.matchMedia('(max-width: 767px)').matches) wrap.scrollLeft = 0;
-          else centerBoard();
-        });
-      }
+      setBoardView(btn.dataset.view === 'field' ? 'field' : 'list');
+    });
+    var trioViewBtn = $('#trioViewBtn');
+    if (trioViewBtn) trioViewBtn.addEventListener('click', function () {
+      setBoardView(board.view === 'field' ? 'trio' : 'field');
     });
 
     window.addEventListener('resize', applyView);
