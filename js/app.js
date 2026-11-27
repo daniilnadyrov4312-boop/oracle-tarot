@@ -121,7 +121,7 @@
       (extraClass ? ' ' + extraClass : '');
     return '<span class="' + cls + '" style="--accent:' + SUITS[card.suit].color + '">' +
       emblemSVG(card) +
-      '<img src="' + cardImage(card) + '" alt="" loading="lazy" onerror="this.remove()">' +
+      '<img src="' + cardImage(card) + '" alt="" loading="lazy" onload="this.classList.add(\'is-loaded\')" onerror="this.remove()">' +
     '</span>';
   }
 
@@ -489,7 +489,7 @@
 
     panelCount.textContent = n ? pluralBy(n, CARD_FORMS) : '';
     clearBtn.hidden = n === 0;
-    jumpBtn.classList.toggle('is-visible', n > 0);
+    updateJump();
 
     if (!n) {
       panelBody.innerHTML = emptyHTML();
@@ -549,37 +549,131 @@
     renderPanel();
   });
 
+  /* =======================================================================
+     Вкладки, нижняя навигация и мобильный лист расклада
+     ======================================================================= */
+  var currentTab = 'cards';
+  var panelBackdrop = $('#panelBackdrop');
+  var panelCloseBtn = $('#panelClose');
+  var panelScrollY = 0;
+
+  function isMobileView() {
+    return window.matchMedia('(max-width: 767px)').matches;
+  }
+  function scrollBehavior() {
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+  }
+
+  function updateJump() {
+    var n = state.selected.length;
+    jumpBtn.textContent = 'Расклад · ' + n;
+    jumpBtn.classList.toggle('is-visible', currentTab === 'cards' && n > 0);
+    jumpBtn.setAttribute('aria-label', 'Открыть расклад: ' + n + ' ' + plural(n, CARD_FORMS));
+  }
+
+  function setPanelInert(on) {
+    ['.topbar', '#tab-cards .hero', '#tab-cards .toolbar', '#library', '.footer', '#jumpBtn']
+      .forEach(function (sel) {
+        var el = document.querySelector(sel);
+        if (!el) return;
+        if (on) el.setAttribute('inert', '');
+        else el.removeAttribute('inert');
+      });
+  }
+
+  function openPanel() {
+    if (!isMobileView() || document.body.classList.contains('panel-open')) return;
+    panelScrollY = window.pageYOffset;
+    document.body.classList.add('panel-open');
+    if (panelBackdrop) panelBackdrop.hidden = false;
+    panel.setAttribute('role', 'dialog');
+    panel.setAttribute('aria-modal', 'true');
+    setPanelInert(true);
+    if (panelCloseBtn) panelCloseBtn.focus();
+  }
+
+  function closePanel(restoreFocus) {
+    if (!document.body.classList.contains('panel-open')) return;
+    document.body.classList.remove('panel-open');
+    if (panelBackdrop) panelBackdrop.hidden = true;
+    panel.removeAttribute('role');
+    panel.removeAttribute('aria-modal');
+    setPanelInert(false);
+    if (restoreFocus !== false) jumpBtn.focus();
+    window.scrollTo(0, panelScrollY || 0);
+  }
+
+  if (panelCloseBtn) panelCloseBtn.addEventListener('click', function () { closePanel(); });
+  if (panelBackdrop) panelBackdrop.addEventListener('click', function () { closePanel(); });
+
   jumpBtn.addEventListener('click', function () {
+    if (isMobileView()) {
+      openPanel();
+      return;
+    }
     var top = panel.getBoundingClientRect().top + window.pageYOffset - 74;
-    window.scrollTo({ top: top, behavior: 'smooth' });
+    window.scrollTo({ top: top, behavior: scrollBehavior() });
   });
 
-  /* =======================================================================
-     Вкладки
-     ======================================================================= */
+  /* отрисовку справочника делает js/guide.js */
+  function renderGuide() {
+    if (window.GUIDE) window.GUIDE.render();
+  }
+
   function switchTab(name) {
+    currentTab = name;
     $$('.tab').forEach(function (t) {
       var on = t.dataset.tab === name;
       t.classList.toggle('is-active', on);
       t.setAttribute('aria-selected', on ? 'true' : 'false');
     });
+    $$('.bn-item').forEach(function (b) {
+      var on = b.dataset.tab === name;
+      b.classList.toggle('is-active', on);
+      if (on) b.setAttribute('aria-current', 'page');
+      else b.removeAttribute('aria-current');
+    });
     $('#tab-cards').hidden = name !== 'cards';
     $('#tab-table').hidden = name !== 'table';
     $('#tab-guide').hidden = name !== 'guide';
-    jumpBtn.classList.toggle('is-visible', name === 'cards' && state.selected.length > 0);
+    if (name !== 'cards') closePanel(false);
+    updateJump();
+    if (name === 'guide') renderGuide();
+  }
+
+  function goTab(name) {
+    switchTab(name);
+    window.scrollTo({ top: 0, behavior: scrollBehavior() });
   }
 
   $$('.tab').forEach(function (tab) {
-    tab.addEventListener('click', function () {
-      switchTab(tab.dataset.tab);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    });
+    tab.addEventListener('click', function () { goTab(tab.dataset.tab); });
+  });
+  $$('.bn-item').forEach(function (item) {
+    item.addEventListener('click', function () { goTab(item.dataset.tab); });
+  });
+  var brandLink = $('#brandLink');
+  if (brandLink) brandLink.addEventListener('click', function (e) {
+    e.preventDefault();
+    goTab('cards');
+  });
+
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && document.body.classList.contains('panel-open')) {
+      e.preventDefault();
+      closePanel();
+    }
+  });
+
+  window.addEventListener('resize', function () {
+    if (!isMobileView() && document.body.classList.contains('panel-open')) closePanel(false);
   });
 
   /* =======================================================================
      Справочник
      ======================================================================= */
-  function renderGuide() {
+  /* старая отрисовка справочника — заменена модулем js/guide.js */
+  function renderGuideLegacy() {
     var order = ['major', 'wands', 'cups', 'swords', 'pentacles'];
     $('#suitGrid').innerHTML = order.map(function (k) {
       var s = SUITS[k];
@@ -1162,7 +1256,6 @@
   var hash = readHash();
   renderLibrary();
   renderGuide();
-  renderPairs();
   renderPanel();
   if (hash.tab && hash.tab !== 'cards') switchTab(hash.tab);
 
@@ -1174,6 +1267,7 @@
     ELEMENTS: ELEMENTS,
     TONE_LABEL: TONE_LABEL,
     cardImage: cardImage,
+    emblemSVG: emblemSVG,
     miniCard: miniCard,
     suitLabel: suitLabel,
     analyze: analyze,

@@ -1,5 +1,6 @@
 /* =========================================================================
    СТОЛ — раскладка карт на столе (отдельный модуль, использует window.ORACLE)
+   Один объект board для поля и мобильного списка позиций.
    ========================================================================= */
 (function () {
   'use strict';
@@ -11,6 +12,7 @@
   var ELEMENTS = O.ELEMENTS;
   var TONE_LABEL = O.TONE_LABEL;
   var cardImage = O.cardImage;
+  var emblemSVG = O.emblemSVG;
   var miniCard = O.miniCard;
   var suitLabel = O.suitLabel;
   var summaryHTML = O.summaryHTML;
@@ -27,43 +29,93 @@
   var MONTHS_FULL = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь',
     'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
   var WEEKDAYS = ['Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота', 'Воскресенье'];
+  var WEEKDAYS_LC = ['понедельник', 'вторник', 'среда', 'четверг', 'пятница', 'суббота', 'воскресенье'];
+  var WEEKDAYS_GEN = ['понедельника', 'вторника', 'среды', 'четверга', 'пятницы', 'субботы', 'воскресенья'];
+  var TEMPORAL = ['прошлое', 'настоящее', 'будущее'];
 
   var $ = function (sel, root) { return (root || document).querySelector(sel); };
   var $$ = function (sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); };
   function norm(s) { return String(s).toLowerCase().replace(/ё/g, 'е').trim(); }
+  function escapeHTML(s) {
+    return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+  function plural(n, forms) {
+    var a = Math.abs(n) % 100;
+    var b = a % 10;
+    if (a > 10 && a < 20) return forms[2];
+    if (b === 1) return forms[0];
+    if (b >= 2 && b <= 4) return forms[1];
+    return forms[2];
+  }
 
   function pad2(n) { return n < 10 ? '0' + n : String(n); }
-  function todayISO() {
-    var d = new Date();
+
+  /* ---------- локальные календарные даты ---------- */
+  function parseISO(iso) {
+    var p = String(iso || '').split('-');
+    var y = Number(p[0]), m = Number(p[1]), d = Number(p[2]);
+    if (!y || !m || !d) return new Date();
+    return new Date(y, m - 1, d, 12, 0, 0, 0);
+  }
+  function isoOf(d) {
     return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
   }
-  function mondayISO() {
-    var d = new Date();
-    var wd = (d.getDay() + 6) % 7;
-    d.setDate(d.getDate() - wd);
-    return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+  function todayISO() { return isoOf(new Date()); }
+  function addDays(iso, n) {
+    var d = parseISO(iso);
+    d.setDate(d.getDate() + n);
+    return d;
   }
+  function weekIndex(iso) { return (parseISO(iso).getDay() + 6) % 7; }
+  function mondayOf(iso) { return isoOf(addDays(iso, -weekIndex(iso))); }
+  function isMonday(iso) { return weekIndex(iso) === 0; }
+  function mondayISO() { return mondayOf(todayISO()); }
   function thisMonth() {
     var d = new Date();
     return d.getFullYear() + '-' + pad2(d.getMonth() + 1);
   }
-  function addDays(iso, n) {
-    var d = new Date((iso || todayISO()) + 'T12:00:00');
-    d.setDate(d.getDate() + n);
-    return d;
+  function dateLabel(iso) {
+    var d = parseISO(iso);
+    return d.getDate() + ' ' + MONTHS[d.getMonth()] + ' ' + d.getFullYear();
   }
-  function dayLabel(iso, n) {
-    var d = addDays(iso, n);
+  function dateFull(iso) { return dateLabel(iso) + ', ' + WEEKDAYS_LC[weekIndex(iso)]; }
+  function dateSub(iso) {
+    var d = parseISO(iso);
+    return d.getDate() + ' ' + MONTHS[d.getMonth()] + ', ' + WEEKDAYS_LC[weekIndex(iso)];
+  }
+  function dateShort(iso) {
+    var d = parseISO(iso);
     return d.getDate() + ' ' + MONTHS[d.getMonth()];
   }
-  function dateLabel(iso) {
-    var d = new Date((iso || todayISO()) + 'T12:00:00');
-    return d.getDate() + ' ' + MONTHS[d.getMonth()] + ' ' + d.getFullYear();
+  function fmtISO(iso) {
+    var d = parseISO(iso);
+    return pad2(d.getDate()) + '.' + pad2(d.getMonth() + 1) + '.' + d.getFullYear();
+  }
+  function weekRangeLabel(start) {
+    return dateLabel(start) + ' — ' + dateLabel(isoOf(addDays(start, 6)));
+  }
+  function weekRangeISO(start) {
+    return fmtISO(start) + ' — ' + fmtISO(isoOf(addDays(start, 6)));
   }
   function monthLabel(ym, offset) {
     var parts = (ym || thisMonth()).split('-');
     var d = new Date(Number(parts[0]), Number(parts[1]) - 1 + (offset || 0), 1);
     return MONTHS_FULL[d.getMonth()] + ' ' + d.getFullYear();
+  }
+  function monthISO(ym, offset) {
+    var parts = (ym || thisMonth()).split('-');
+    var d = new Date(Number(parts[0]), Number(parts[1]) - 1 + (offset || 0), 1);
+    return d.getFullYear() + '-' + pad2(d.getMonth() + 1);
+  }
+  var monthSupport = null;
+  function supportsMonthInput() {
+    if (monthSupport == null) {
+      var probe = document.createElement('input');
+      probe.type = 'month';
+      monthSupport = probe.type === 'month';
+    }
+    return monthSupport;
   }
 
   var uidCounter = 0;
@@ -83,6 +135,11 @@
     { id: 'months', name: 'Месяцы', note: 'по 3 карты' },
     { id: 'free', name: 'Свободный стол', note: 'как положите' }
   ];
+
+  function templateById(id) {
+    for (var i = 0; i < TEMPLATES.length; i++) if (TEMPLATES[i].id === id) return TEMPLATES[i];
+    return TEMPLATES[0];
+  }
 
   function tplDefs(id) {
     var defs = [];
@@ -106,7 +163,7 @@
       });
     } else if (id === 'grid9') {
       ['Мысли', 'Чувства', 'Действия'].forEach(function (row, ri) {
-        ['прошлое', 'настоящее', 'будущее'].forEach(function (col, ci) {
+        TEMPORAL.forEach(function (col, ci) {
           defs.push({ label: row + ' · ' + col, x: x3 + ci * COL, y: y + ri * ROW, row: ri, col: ci });
         });
       });
@@ -152,11 +209,18 @@
     slots: [],
     meta: defaultMeta(),
     selected: null,
+    reparent: null,
     includeClar: true,
+    view: 'list',
+    settingsOpen: false,
+    dialogSlot: null,
     picker: { mode: null, slotId: null }
   };
 
-  var boardEl, nodeBar, readingsEl, pickerEl, pickerGrid, pickerSearch, textModal;
+  var boardEl, listEl, nodeBar, readingsEl, pickerEl, pickerGrid, pickerSearch, textModal;
+  var openDialogEls = [];
+  var dialogReturnFocus = null;
+  var statusTimer = null;
 
   function slotById(id) {
     for (var i = 0; i < board.slots.length; i++) if (board.slots[i].id === id) return board.slots[i];
@@ -174,19 +238,34 @@
     return monthLabel(board.meta.startMonth, Number(g.slice(1)));
   }
 
-  function subFor(slot) {
-    if (board.template === 'week') {
-      var idx = WEEKDAYS.indexOf(slot.label);
-      if (idx === -1) idx = mains().indexOf(slot);
-      return dayLabel(board.meta.weekStart, idx);
+  function slotLabel(slot) {
+    if (!slot) return 'Позиция';
+    if (board.template === 'week' && WEEKDAYS.indexOf(slot.label) !== -1) {
+      var idx = mains().indexOf(slot);
+      if (idx >= 0 && idx < 7) {
+        return WEEKDAYS[weekIndex(isoOf(addDays(board.meta.weekStart, idx)))];
+      }
     }
-    if (board.template === 'day3') return dateLabel(board.meta.date);
+    return slot.label || 'Позиция';
+  }
+
+  function subFor(slot) {
+    if (slot.parentId) return '';
+    if (board.template === 'week') {
+      var idx = mains().indexOf(slot);
+      if (idx < 0 || idx > 6) return '';
+      return dateShort(isoOf(addDays(board.meta.weekStart, idx)));
+    }
+    if (board.template === 'day3') return dateSub(board.meta.date);
+    if (board.template === 'grid9' && slot.col != null) return TEMPORAL[slot.col] || '';
     return '';
   }
 
   function buildBoard(templateId) {
     board.template = templateId;
     board.selected = null;
+    board.reparent = null;
+    board.settingsOpen = false;
     var defs = templateId === 'months' ? monthDefs(board.meta.monthCount) :
       (templateId === 'free' ? [] : tplDefs(templateId));
     board.slots = defs.map(function (d) {
@@ -230,6 +309,8 @@
       };
     });
     board.selected = null;
+    board.reparent = null;
+    board.settingsOpen = false;
   }
 
   function saveBoard() {
@@ -270,41 +351,130 @@
   }
 
   /* ---------- отрисовка ---------- */
+  function refresh() {
+    renderBoard();
+    renderReadings();
+    saveBoard();
+  }
+
   function renderBoard() {
     renderTemplates();
     renderSettings();
     renderCanvas();
+    renderList();
     renderNodeBar();
+    renderReparentHint();
     updateStatus();
+    applyView();
   }
 
   function renderTemplates() {
+    var tpl = templateById(board.template);
     $('#templateChips').innerHTML = TEMPLATES.map(function (t) {
       return '<button class="template-chip' + (t.id === board.template ? ' is-active' : '') +
         '" data-template="' + t.id + '"><b>' + t.name + '</b><span>' + t.note + '</span></button>';
     }).join('');
+    $('#tplName').textContent = tpl.name;
+    $('#tplNote').textContent = tpl.note;
+  }
+
+  function renderPeriod() {
+    var bar = $('#periodBar');
+    if (!bar) return;
+    var html = '';
+    var kicker = '';
+    var label = '';
+    var iso = '';
+    var note = '';
+    var actions = '';
+
+    if (board.template === 'week') {
+      kicker = 'Неделя';
+      label = weekRangeLabel(board.meta.weekStart);
+      iso = weekRangeISO(board.meta.weekStart);
+      if (!isMonday(board.meta.weekStart)) {
+        note = 'Старый расклад: неделя начинается с ' +
+          WEEKDAYS_GEN[weekIndex(board.meta.weekStart)] + '. Даты и карты сохранены как есть — ' +
+          'выберите дату, чтобы выровнять неделю на понедельник.';
+      }
+      actions = '<button class="b-btn" type="button" data-period="today">Эта неделя</button>' +
+        '<button class="b-btn" type="button" data-period="edit">Изменить</button>';
+    } else if (board.template === 'day3') {
+      kicker = 'День';
+      label = dateFull(board.meta.date);
+      iso = fmtISO(board.meta.date);
+      actions = '<button class="b-btn" type="button" data-period="today">Сегодня</button>' +
+        '<button class="b-btn" type="button" data-period="edit">Изменить</button>';
+    } else if (board.template === 'months') {
+      var count = board.meta.monthCount;
+      kicker = 'Период';
+      label = count === 1 ? monthLabel(board.meta.startMonth) :
+        monthLabel(board.meta.startMonth) + ' — ' + monthLabel(board.meta.startMonth, count - 1);
+      iso = monthISO(board.meta.startMonth) + ' → ' + monthISO(board.meta.startMonth, count - 1) +
+        ' · ' + count + ' ' + plural(count, ['месяц', 'месяца', 'месяцев']);
+      actions = '<button class="b-btn" type="button" data-period="edit">Изменить</button>';
+    }
+
+    if (!label) {
+      bar.innerHTML = '';
+      return;
+    }
+    html = '<div class="period-main">' +
+      '<span class="period-kicker">' + kicker + '</span>' +
+      '<span class="period-label">' + label + '</span>' +
+      '<span class="period-iso">' + iso + '</span>' +
+      (note ? '<span class="period-note">' + note + '</span>' : '') +
+    '</div>' +
+    '<div class="period-actions">' + actions + '</div>';
+    bar.innerHTML = html;
   }
 
   function renderSettings() {
+    renderPeriod();
     var el = $('#boardSettings');
     var html = '';
     function field(label, control) {
       return '<label class="set-field"><span class="set-label">' + label + '</span>' + control + '</label>';
     }
+
     if (board.template === 'week') {
-      html = field('Начало недели', '<input type="date" id="setWeek" value="' + board.meta.weekStart + '">');
+      html = field('Любая дата недели', '<input type="date" id="setWeek" value="' + board.meta.weekStart + '">') +
+        '<span class="set-hint">Возьмём понедельник этой недели. Карты и подписи останутся на местах.</span>';
     } else if (board.template === 'day3') {
       html = field('Дата', '<input type="date" id="setDate" value="' + board.meta.date + '">') +
-        '<span class="set-hint">Подписи позиций можно изменить: нажмите на карту → «Подпись».</span>';
+        '<span class="set-hint">Подписи позиций можно изменить: откройте позицию → «Подпись».</span>';
     } else if (board.template === 'months') {
-      html = field('Первый месяц', '<input type="month" id="setMonth" value="' + board.meta.startMonth + '">') +
-        field('Сколько месяцев', '<select id="setCount">' +
-          [1, 2, 3, 4, 5, 6].map(function (n) {
-            return '<option value="' + n + '"' + (n === board.meta.monthCount ? ' selected' : '') + '>' + n + '</option>';
-          }).join('') + '</select>');
+      var parts = board.meta.startMonth.split('-');
+      var curYear = new Date().getFullYear();
+      if (supportsMonthInput()) {
+        html += field('Первый месяц', '<input type="month" id="setMonth" value="' + board.meta.startMonth + '">');
+      } else {
+        var yearOptions = '';
+        var fromYear = Math.min(Number(parts[0]), curYear - 2);
+        var toYear = Math.max(Number(parts[0]), curYear + 4);
+        for (var y = fromYear; y <= toYear; y++) {
+          yearOptions += '<option value="' + y + '"' + (y === Number(parts[0]) ? ' selected' : '') + '>' + y + '</option>';
+        }
+        html += '<div class="set-field"><span class="set-label">Первый месяц</span>' +
+          '<div class="set-pair">' +
+            '<select id="setMonthNum" aria-label="Месяц">' +
+              MONTHS_FULL.map(function (name, i) {
+                var v = i + 1;
+                return '<option value="' + v + '"' + (v === Number(parts[1]) ? ' selected' : '') + '>' + name + '</option>';
+              }).join('') +
+            '</select>' +
+            '<select id="setMonthYear" aria-label="Год">' + yearOptions + '</select>' +
+          '</div></div>';
+      }
+      html += field('Сколько месяцев', '<select id="setCount">' +
+        [1, 2, 3, 4, 5, 6].map(function (n) {
+          return '<option value="' + n + '"' + (n === board.meta.monthCount ? ' selected' : '') + '>' + n + '</option>';
+        }).join('') + '</select>');
     }
+
+    if (html) html += '<button class="b-btn set-done" type="button" data-settings-done>Готово</button>';
     el.innerHTML = html;
-    el.hidden = !html;
+    el.hidden = !html || !board.settingsOpen;
   }
 
   function renderCanvas() {
@@ -338,15 +508,21 @@
     var cls = 'slot' + (card ? ' is-filled' : '') + (s.parentId ? ' is-clar' : '') +
       (board.selected === s.id ? ' is-selected' : '');
     var sub = subFor(s);
-    return '<div class="' + cls + '" data-id="' + s.id + '" tabindex="0" ' +
+    var label = slotLabel(s);
+    var aria = label + (card ? ', ' + card.name : ', пустая позиция');
+    return '<div class="' + cls + '" data-id="' + s.id + '" tabindex="0" role="button" ' +
+      'aria-label="' + escapeHTML(aria) + '" ' +
       'style="left:' + s.x + 'px;top:' + s.y + 'px">' +
       '<div class="slot-card">' +
         (card
-          ? '<img src="' + cardImage(card) + '" alt="' + card.name + '" loading="lazy" draggable="false">'
+          ? '<span class="slot-emblem" style="--accent:' + SUITS[card.suit].color + '">' +
+              emblemSVG(card) + '</span>' +
+            '<img src="' + cardImage(card) + '" alt="" loading="lazy" draggable="false" ' +
+              'onload="this.classList.add(\'is-loaded\')" onerror="this.remove()">'
           : '<span class="slot-plus">+</span>') +
       '</div>' +
-      '<div class="slot-label">' + (s.label || 'Позиция') +
-        (sub ? '<i>' + sub + '</i>' : '') + '</div>' +
+      '<div class="slot-label">' + escapeHTML(label) +
+        (sub ? '<i>' + escapeHTML(sub) + '</i>' : '') + '</div>' +
       (s.parentId ? '<span class="clar-tag">уточнение</span>' : '') +
     '</div>';
   }
@@ -370,6 +546,134 @@
     svg.innerHTML = paths;
   }
 
+  /* ---------- мобильный список позиций ---------- */
+  function listGroups() {
+    var groups = [];
+    var mainsList = mains();
+    var tpl = board.template;
+
+    if (tpl === 'months') {
+      for (var i = 0; i < board.meta.monthCount; i++) {
+        var g = 'm' + i;
+        groups.push({
+          title: monthLabel(board.meta.startMonth, i),
+          slots: mainsList.filter(function (s) { return s.group === g; })
+        });
+      }
+      var extra = mainsList.filter(function (s) { return !s.group || s.group.indexOf('m') !== 0; });
+      if (extra.length) groups.push({ title: 'Дополнительные позиции', slots: extra });
+    } else if (tpl === 'grid9') {
+      ['Мысли', 'Чувства', 'Действия'].forEach(function (title, row) {
+        groups.push({
+          title: title,
+          slots: mainsList.filter(function (s) { return s.row === row; })
+        });
+      });
+      var rest = mainsList.filter(function (s) { return s.row == null; });
+      if (rest.length) groups.push({ title: 'Дополнительные позиции', slots: rest });
+    } else if (tpl === 'week') {
+      groups.push({ title: 'Дни недели · по датам', slots: mainsList.slice(0, 7) });
+      if (mainsList.length > 7) {
+        groups.push({ title: 'Дополнительные позиции', slots: mainsList.slice(7) });
+      }
+    } else {
+      groups.push({ title: 'Позиции', slots: mainsList });
+    }
+    return groups.filter(function (g) { return g.slots.length; });
+  }
+
+  function listSub(s) {
+    if (s.parentId) {
+      var p = slotById(s.parentId);
+      return 'уточнение к «' + (p ? slotLabel(p) : 'позиции') + '»';
+    }
+    return subFor(s);
+  }
+
+  function rowHTML(s) {
+    var card = s.cardId ? byId[s.cardId] : null;
+    var sub = listSub(s);
+    var label = slotLabel(s);
+    var isTarget = board.reparent && card && s.id !== board.reparent;
+    var cls = 'slot-row' + (card ? ' is-filled' : ' is-empty') +
+      (s.parentId ? ' is-clar' : '') +
+      (board.selected === s.id ? ' is-selected' : '') +
+      (isTarget ? ' is-target' : '');
+
+    var out = '<div class="' + cls + '" data-slot="' + s.id + '">' +
+      '<button class="slot-row-main" type="button" data-slot-main="' + s.id + '" ' +
+        'aria-label="' + escapeHTML(label + (card ? ': ' + card.name : ': выбрать карту')) + '">' +
+        '<span class="slot-row-thumb">' +
+          (card
+            ? '<span class="slot-row-emblem" style="--accent:' + SUITS[card.suit].color + '">' +
+                emblemSVG(card) + '</span>' +
+              '<img src="' + cardImage(card) + '" alt="" loading="lazy" ' +
+                'onload="this.classList.add(\'is-loaded\')" onerror="this.remove()">'
+            : '<span aria-hidden="true">+</span>') +
+        '</span>' +
+        '<span class="slot-row-body">' +
+          '<span class="slot-row-label">' + escapeHTML(label) + '</span>' +
+          (sub ? '<span class="slot-row-sub">' + escapeHTML(sub) + '</span>' : '') +
+          '<span class="slot-row-card">' +
+            (card ? escapeHTML(card.name) : (board.reparent ? 'Выбрать родителя' : 'Выбрать карту')) +
+          '</span>' +
+        '</span>' +
+      '</button>' +
+      '<button class="slot-row-menu" type="button" data-slot-menu="' + s.id + '" ' +
+        'aria-label="Действия: ' + escapeHTML(label) + '" aria-haspopup="dialog">⋯</button>' +
+    '</div>';
+
+    childrenOf(s.id).forEach(function (k) { out += rowHTML(k); });
+    return out;
+  }
+
+  function renderList() {
+    if (!listEl) return;
+    var groups = listGroups();
+    if (!groups.length) {
+      listEl.innerHTML = '<p class="blist-empty">Стол пуст. Нажмите «+ Карта», чтобы поставить первую карту, ' +
+        'или выберите пустую позицию в шаблоне.</p>';
+      return;
+    }
+    listEl.innerHTML = groups.map(function (g) {
+      var filled = g.slots.filter(function (s) { return s.cardId; }).length;
+      return '<div class="blist-group">' +
+        '<div class="blist-group-head"><span>' + g.title + '</span>' +
+          '<span class="blist-count">' + filled + ' из ' + g.slots.length + '</span></div>' +
+        g.slots.map(rowHTML).join('') +
+      '</div>';
+    }).join('');
+  }
+
+  function applyView() {
+    var mobile = window.matchMedia('(max-width: 767px)').matches;
+    var toggle = $('#boardViewToggle');
+    var wrap = $('#boardWrap');
+    if (toggle) toggle.hidden = !mobile;
+    if (!mobile) {
+      if (listEl) listEl.hidden = true;
+      if (wrap) wrap.hidden = false;
+      return;
+    }
+    var listView = board.view !== 'field';
+    if (listEl) listEl.hidden = !listView;
+    if (wrap) wrap.hidden = listView;
+    $$('#boardViewToggle [data-view]').forEach(function (b) {
+      b.classList.toggle('is-active', (b.dataset.view === 'list') === listView);
+    });
+  }
+
+  function renderReparentHint() {
+    var hint = $('#reparentHint');
+    if (!hint) return;
+    var clar = board.reparent ? slotById(board.reparent) : null;
+    if (!clar) { hint.hidden = true; return; }
+    var card = clar.cardId ? byId[clar.cardId] : null;
+    $('#reparentText').textContent = 'Куда привязать уточнение «' +
+      (card ? card.name : slotLabel(clar)) + '»? Нажмите карту-родителя.';
+    hint.hidden = false;
+  }
+
   function updateStatus() {
     var filled = board.slots.filter(function (s) { return s.cardId; }).length;
     var clar = board.slots.filter(function (s) { return s.parentId && s.cardId; }).length;
@@ -377,18 +681,92 @@
     var text = filled + ' из ' + board.slots.length + ' карт' +
       (clar ? ' · уточнений: ' + clar : '') +
       (extra && !clar ? ' · дополнительных позиций: ' + extra : '');
-    var wrap = $('#boardWrap');
-    if (wrap && wrap.scrollWidth > wrap.clientWidth + 4) {
-      text += ' · стол шире экрана, проведите в сторону';
-    }
     $('#boardStatus').textContent = text;
+    var readingsBtn = $('#readingsBtn');
+    if (readingsBtn) readingsBtn.hidden = filled === 0;
+  }
+
+  function announce(msg) {
+    var el = $('#boardStatus');
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.add('is-warn');
+    clearTimeout(statusTimer);
+    statusTimer = setTimeout(function () {
+      el.classList.remove('is-warn');
+      updateStatus();
+    }, 3400);
   }
 
   function centerBoard() {
     var wrap = $('#boardWrap');
-    if (!wrap) return;
+    if (!wrap || wrap.hidden) return;
     var max = wrap.scrollWidth - wrap.clientWidth;
     if (max > 0) wrap.scrollLeft = Math.round(max / 2);
+  }
+
+  function focusSlot(id) {
+    var el = document.querySelector('[data-slot-main="' + id + '"]') ||
+      document.querySelector('.slot[data-id="' + id + '"]');
+    if (el) {
+      try { el.focus({ preventScroll: true }); } catch (e) { el.focus(); }
+    }
+  }
+
+  /* выделение без перерисовки списка: кнопка-источник остаётся в DOM */
+  function markListSelection(id) {
+    board.selected = id;
+    if (listEl) {
+      $$('.slot-row', listEl).forEach(function (row) {
+        row.classList.toggle('is-selected', row.dataset.slot === id);
+      });
+    }
+    $$('.slot', boardEl).forEach(function (el) {
+      el.classList.toggle('is-selected', el.dataset.id === id);
+    });
+    renderNodeBar();
+  }
+
+  /* ---------- диалоги: фон недоступен, фокус возвращается ---------- */
+  function setBackgroundInert(on) {
+    ['#main', '.topbar', '.footer', '#bottomNav', '#jumpBtn', '#panelBackdrop'].forEach(function (sel) {
+      var el = document.querySelector(sel);
+      if (!el) return;
+      if (on) el.setAttribute('inert', '');
+      else el.removeAttribute('inert');
+    });
+  }
+
+  function beginDialog(el, trigger, focusSelector) {
+    dialogReturnFocus = trigger || document.activeElement;
+    el.hidden = false;
+    if (openDialogEls.indexOf(el) === -1) openDialogEls.push(el);
+    setBackgroundInert(true);
+    if (focusSelector) {
+      var target = el.querySelector(focusSelector);
+      if (target) setTimeout(function () { try { target.focus(); } catch (e) { } }, 40);
+    } else {
+      var first = el.querySelector('input:not([type="hidden"]), button, select, [tabindex="0"]');
+      if (first) setTimeout(function () { try { first.focus(); } catch (e) { } }, 40);
+    }
+  }
+
+  function endDialog(el, restoreFocus) {
+    if (!el || el.hidden) {
+      openDialogEls = openDialogEls.filter(function (x) { return x !== el; });
+      return;
+    }
+    el.hidden = true;
+    openDialogEls = openDialogEls.filter(function (x) { return x !== el; });
+    if (!openDialogEls.length) setBackgroundInert(false);
+    if (restoreFocus !== false && dialogReturnFocus && document.contains(dialogReturnFocus)) {
+      try { dialogReturnFocus.focus({ preventScroll: true }); } catch (e) { }
+    }
+    if (!openDialogEls.length) dialogReturnFocus = null;
+  }
+
+  function topDialog() {
+    return openDialogEls.length ? openDialogEls[openDialogEls.length - 1] : null;
   }
 
   /* ---------- выделение ---------- */
@@ -397,7 +775,7 @@
     if (!s) { nodeBar.hidden = true; return; }
     var card = s.cardId ? byId[s.cardId] : null;
     nodeBar.hidden = false;
-    $('#nodeBarTitle').textContent = (s.label || 'Позиция') + (card ? ' · ' + card.name : '');
+    $('#nodeBarTitle').textContent = slotLabel(s) + (card ? ' · ' + card.name : '');
     $$('[data-act]', nodeBar).forEach(function (btn) {
       var act = btn.dataset.act;
       if (act === 'detach') btn.hidden = !s.parentId;
@@ -413,6 +791,7 @@
       el.classList.toggle('is-selected', el.dataset.id === id);
     });
     renderNodeBar();
+    renderList();
   }
 
   function deselect() {
@@ -421,9 +800,11 @@
     boardEl.classList.remove('is-reparenting');
     $$('.slot', boardEl).forEach(function (el) { el.classList.remove('is-selected'); });
     renderNodeBar();
+    renderList();
+    renderReparentHint();
   }
 
-  /* перепривязка уточнения: явное действие «К другой» + клик по карте */
+  /* перепривязка уточнения: явное действие «К другой» + выбор карты */
   function isDescendant(candidate, ancestorId) {
     var s = slotById(candidate);
     while (s && s.parentId) {
@@ -441,7 +822,57 @@
     });
   }
 
+  function startReparent(slot) {
+    if (!slot) return;
+    board.reparent = slot.id;
+    board.selected = slot.id;
+    boardEl.classList.add('is-reparenting');
+    renderList();
+    renderReparentHint();
+    announce('Нажмите карту-родителя в списке или на поле');
+  }
+
+  function cancelReparent() {
+    board.reparent = null;
+    boardEl.classList.remove('is-reparenting');
+    renderList();
+    renderReparentHint();
+    announce('Перенос уточнения отменён');
+  }
+
+  function chooseParent(targetId) {
+    var clar = board.reparent ? slotById(board.reparent) : null;
+    var target = targetId ? slotById(targetId) : null;
+    if (!clar || !target) return;
+    if (!target.cardId) {
+      announce('У этой позиции нет карты — выберите заполненную');
+      return;
+    }
+    if (target.id === clar.id || isDescendant(target.id, clar.id)) {
+      announce('Нельзя привязать уточнение к самому себе или к своему уточнению');
+      return;
+    }
+    attachClarifier(clar, target);
+    board.reparent = null;
+    board.selected = clar.id;
+    boardEl.classList.remove('is-reparenting');
+    refresh();
+    focusSlot(clar.id);
+    announce('Уточнение перенесено к «' + slotLabel(target) + '»');
+  }
+
   /* ---------- действия ---------- */
+  function detachClarification(s) {
+    if (!s) return;
+    s.parentId = null;
+    if (/^Уточнение/.test(s.label)) s.label = 'Позиция ' + mains().length;
+    var i = board.slots.indexOf(s);
+    if (i !== -1) {
+      board.slots.splice(i, 1);
+      board.slots.push(s);
+    }
+  }
+
   function deleteSlot(id) {
     childrenOf(id).forEach(function (k) { deleteSlot(k.id); });
     var s = slotById(id);
@@ -471,23 +902,29 @@
 
   function placeCard(cardId) {
     var p = board.picker;
+    var focusId = null;
     if (p.mode === 'add') {
       var pos = nextFreePosition();
       var s = makeSlot('Позиция ' + (mains().length + 1), pos.x, pos.y);
       s.cardId = cardId;
       board.slots.push(s);
       board.selected = s.id;
+      focusId = s.id;
     } else if (p.mode === 'clarify') {
       var parent = slotById(p.slotId);
-      if (parent) addClarifier(parent, cardId);
+      if (parent) {
+        addClarifier(parent, cardId);
+        focusId = board.selected;
+      }
     } else {
       var slot = slotById(p.slotId);
-      if (slot) { slot.cardId = cardId; board.selected = slot.id; }
+      if (slot) { slot.cardId = cardId; board.selected = slot.id; focusId = slot.id; }
     }
-    closePicker();
-    renderBoard();
-    renderReadings();
-    saveBoard();
+    endDialog(pickerEl, false);
+    document.body.classList.remove('picker-open');
+    board.picker = { mode: null, slotId: null };
+    refresh();
+    if (focusId) focusSlot(focusId);
   }
 
   function alignBoard() {
@@ -550,15 +987,21 @@
     });
   }
 
-  /* ---------- перетаскивание ---------- */
+  /* ---------- перетаскивание (мышь) и тапы (касание) ---------- */
   var dragState = null;
+  var touchTap = null;
 
   function onPointerDown(e) {
     var el = e.target.closest('.slot');
     if (!el) return;
     var s = slotById(el.dataset.id);
     if (!s) return;
-    if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+    if (e.pointerType !== 'mouse') {
+      touchTap = { id: s.id, x: e.clientX, y: e.clientY, el: el };
+      return;
+    }
+    if (e.button !== 0) return;
 
     var kids = childrenOf(s.id).map(function (k) {
       return { slot: k, el: boardEl.querySelector('.slot[data-id="' + k.id + '"]'), x: k.x, y: k.y };
@@ -599,8 +1042,17 @@
     drawLinks();
   }
 
-  function onPointerUp() {
-    if (!dragState) return;
+  function onPointerUp(e) {
+    if (!dragState) {
+      if (touchTap) {
+        var tap = touchTap;
+        touchTap = null;
+        var dist = Math.abs((e.clientX || 0) - tap.x) + Math.abs((e.clientY || 0) - tap.y);
+        if (dist > 12) return;
+        handleSlotTap(tap.id, tap.el);
+      }
+      return;
+    }
     var st = dragState;
     dragState = null;
     st.el.classList.remove('is-grabbing', 'is-dragging');
@@ -610,22 +1062,32 @@
     } else {
       var s = slotById(st.id);
       if (board.reparent) {
-        var clar = slotById(board.reparent);
-        var target = slotById(st.id);
-        var ok = clar && target && target.cardId && target.id !== clar.id && !isDescendant(target.id, clar.id);
-        if (ok) {
-          attachClarifier(clar, target);
-          board.selected = clar.id;
-        }
-        board.reparent = null;
-        boardEl.classList.remove('is-reparenting');
-        renderBoard();
-        renderReadings();
-        saveBoard();
+        chooseParent(st.id);
         return;
       }
       if (s && s.cardId) selectSlot(st.id);
-      else if (s) openPicker('fill', st.id);
+      else if (s) openPicker('fill', st.id, st.el);
+    }
+  }
+
+  function onPointerCancel() {
+    touchTap = null;
+    if (!dragState) return;
+    var st = dragState;
+    dragState = null;
+    st.el.classList.remove('is-grabbing', 'is-dragging');
+    renderCanvas();
+  }
+
+  function handleSlotTap(id, el) {
+    var s = slotById(id);
+    if (!s) return;
+    if (board.reparent) { chooseParent(id); return; }
+    if (s.cardId) {
+      selectSlot(id);
+      openSlotDialog(id, el);
+    } else {
+      openPicker('fill', id, el);
     }
   }
 
@@ -633,26 +1095,25 @@
   function pickerTitle() {
     var p = board.picker;
     var s = p.slotId ? slotById(p.slotId) : null;
-    if (p.mode === 'clarify' && s) return 'Уточнение к «' + (s.label || 'позиции') + '»';
+    if (p.mode === 'clarify' && s) return 'Уточнение к «' + slotLabel(s) + '»';
     if (p.mode === 'add') return 'Новая позиция';
-    if (s) return s.label || 'Позиция';
+    if (s) return slotLabel(s);
     return 'Выберите карту';
   }
 
-  function openPicker(mode, slotId) {
+  function openPicker(mode, slotId, trigger) {
     board.picker = { mode: mode, slotId: slotId || null };
     $('#bpickerPos').textContent = pickerTitle();
     var s = slotId ? slotById(slotId) : null;
     $('#bpickerRemove').hidden = !(s && s.cardId);
     pickerSearch.value = '';
     renderPickerGrid('');
-    pickerEl.hidden = false;
     document.body.classList.add('picker-open');
-    setTimeout(function () { pickerSearch.focus(); }, 40);
+    beginDialog(pickerEl, trigger, '#bpickerSearch');
   }
 
-  function closePicker() {
-    pickerEl.hidden = true;
+  function closePicker(restoreFocus) {
+    endDialog(pickerEl, restoreFocus);
     document.body.classList.remove('picker-open');
     board.picker = { mode: null, slotId: null };
   }
@@ -666,26 +1127,28 @@
     var cur = board.selected ? slotById(board.selected) : null;
     pickerGrid.innerHTML = items.map(function (c) {
       return '<button class="pick' + (cur && cur.cardId === c.id ? ' is-current' : '') +
-        '" data-pick="' + c.id + '" draggable="true">' +
-        '<span class="mini-card" style="--accent:' + SUITS[c.suit].color + '">' +
-          '<img src="' + cardImage(c) + '" alt="" loading="lazy" onerror="this.remove()">' +
-        '</span>' +
+        '" data-pick="' + c.id + '" draggable="true" type="button">' +
+        miniCard(c) +
         '<span class="pick-name">' + c.name + '</span>' +
       '</button>';
     }).join('') || '<p class="no-results">Ничего не нашлось.</p>';
   }
 
   /* ---------- подпись ---------- */
-  function openLabel(slot) {
+  function openLabel(slot, trigger) {
+    if (!slot) return;
     textModal.dataset.slot = slot.id;
     $('#textTitle').textContent = slot.parentId ? 'Подпись уточнения' : 'Подпись позиции';
     $('#textInput').value = slot.label || '';
-    textModal.hidden = false;
     document.body.classList.add('picker-open');
-    setTimeout(function () { $('#textInput').focus(); $('#textInput').select(); }, 40);
+    beginDialog(textModal, trigger, '#textInput');
+    setTimeout(function () {
+      var input = $('#textInput');
+      if (input) { try { input.focus(); input.select(); } catch (e) { } }
+    }, 50);
   }
-  function closeLabel() {
-    textModal.hidden = true;
+  function closeLabel(restoreFocus) {
+    endDialog(textModal, restoreFocus);
     document.body.classList.remove('picker-open');
   }
 
@@ -694,7 +1157,7 @@
     var card = byId[slot.cardId];
     var kids = childrenOf(slot.id).filter(function (k) { return k.cardId; });
     var sub = subFor(slot);
-    var place = slot.label + (sub ? ' · ' + sub : '') + (slot.group ? ' · ' + groupName(slot.group) : '');
+    var place = slotLabel(slot) + (sub ? ' · ' + sub : '') + (slot.group ? ' · ' + groupName(slot.group) : '');
 
     var clar = kids.map(function (k, i) {
       var c = byId[k.cardId];
@@ -718,7 +1181,7 @@
           '</div>' +
         '</div>' +
       '</div>' +
-      '<p class="read-lens"><b>' + slot.label + ':</b> ' + card.keywords.slice(0, 4).join(', ') + '.</p>' +
+      '<p class="read-lens"><b>' + slotLabel(slot) + ':</b> ' + card.keywords.slice(0, 4).join(', ') + '.</p>' +
       '<p class="read-meaning">' + card.meaning + '</p>' +
       '<p class="read-advice"><b>Совет карты</b>' + card.advice + '</p>' +
       (clar ? '<div class="clar-list"><span class="clar-head">Уточнения</span>' + clar + '</div>' : '') +
@@ -767,7 +1230,8 @@
       var rel = elementRelation(byId[p[0].cardId], byId[p[1].cardId]);
       return '<div class="pair">' +
         '<div class="pair-top">' +
-          '<span class="pair-cards">«' + p[0].label + '» ↔ «' + p[1].label + '»</span>' +
+          '<span class="pair-cards">«' + escapeHTML(slotLabel(p[0])) + '» ↔ «' +
+            escapeHTML(slotLabel(p[1])) + '»</span>' +
           '<span class="pair-rel pair-rel--' + rel.kind + '">' + rel.label + '</span>' +
         '</div>' +
         '<p>' + byId[p[0].cardId].name + ' + ' + byId[p[1].cardId].name + '. ' + rel.text + '</p>' +
@@ -792,8 +1256,8 @@
     }
 
     var seg = '<div class="sum-tools"><div class="seg" id="sumSeg">' +
-      '<button data-inc="1" class="' + (board.includeClar ? 'is-active' : '') + '">С уточнениями</button>' +
-      '<button data-inc="0" class="' + (board.includeClar ? '' : 'is-active') + '">Только основные</button>' +
+      '<button type="button" data-inc="1" class="' + (board.includeClar ? 'is-active' : '') + '">С уточнениями</button>' +
+      '<button type="button" data-inc="0" class="' + (board.includeClar ? '' : 'is-active') + '">Только основные</button>' +
       '</div><span class="sum-note">' + (board.includeClar
         ? 'уточнения учтены в мастях и стихиях'
         : 'считаются только основные карты') + '</span></div>';
@@ -812,7 +1276,7 @@
         '<rect x="56" y="18" width="26" height="30" rx="3"/><rect x="18" y="56" width="26" height="30" rx="3"/>' +
         '<rect x="56" y="56" width="26" height="30" rx="3"/></svg></div>' +
         '<h3>Стол пуст</h3>' +
-        '<p>Нажмите на поле с плюсом и выберите карту. Или добавьте карту кнопкой «+ Карта», а потом перетащите её по столу.</p>' +
+        '<p>Нажмите на позицию и выберите карту. Или добавьте карту кнопкой «+ Карта» — трактовки появятся ниже.</p>' +
       '</div>';
       return;
     }
@@ -829,9 +1293,143 @@
     });
   }
 
+  /* ---------- диалог шаблонов ---------- */
+  function openTemplateDialog(trigger) {
+    var body = $('#templateDlgBody');
+    if (!body) return;
+    body.innerHTML = TEMPLATES.map(function (t) {
+      var current = t.id === board.template;
+      return '<button class="dlg-choice' + (current ? ' is-active' : '') + '" type="button" ' +
+        'data-template="' + t.id + '">' +
+        '<b>' + t.name + (current ? ' · текущий' : '') + '</b>' +
+        '<span>' + t.note + '</span></button>';
+    }).join('') +
+      '<p class="dlg-note">Два шаблона «3 карты» различаются назначением: «ситуация и дополнения» ' +
+      'или «прошлое · настоящее · будущее».</p>';
+    beginDialog($('#templateDlg'), trigger);
+  }
+
+  function chooseTemplate(id) {
+    if (id === board.template) {
+      endDialog($('#templateDlg'));
+      return;
+    }
+    var tpl = templateById(id);
+    var hasCards = board.slots.some(function (s) { return s.cardId; });
+    if (hasCards && !window.confirm('Сменить шаблон на «' + tpl.name + ' — ' + tpl.note +
+      '»? Карты со стола будут убраны.')) return;
+    buildBoard(id);
+    endDialog($('#templateDlg'));
+    refresh();
+    centerBoard();
+    setTimeout(centerBoard, 60);
+  }
+
+  /* ---------- меню стола ---------- */
+  function openBoardMenu(trigger) {
+    var body = $('#boardMenuBody');
+    if (!body) return;
+    body.innerHTML =
+      '<button class="dlg-action" type="button" data-board-menu="slot">+ Позиция</button>' +
+      '<button class="dlg-action" type="button" data-board-menu="align">Выровнять</button>' +
+      '<button class="dlg-action" type="button" data-board-menu="share">Ссылка на расклад</button>' +
+      '<div class="dlg-group-title">Очистить</div>' +
+      '<button class="dlg-action dlg-action--danger" type="button" data-board-menu="clear">Убрать все карты со стола</button>';
+    beginDialog($('#boardMenu'), trigger);
+    var btn = $('#boardMenuBtn');
+    if (btn) btn.setAttribute('aria-expanded', 'true');
+  }
+
+  function closeBoardMenu() {
+    endDialog($('#boardMenu'));
+    var btn = $('#boardMenuBtn');
+    if (btn) btn.setAttribute('aria-expanded', 'false');
+  }
+
+  function shareBoard() {
+    var url = location.origin + location.pathname + '#tab=table&d=' + encodeBoard();
+    var btn = $('#shareBoard');
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url);
+    } catch (e) { }
+    try { history.replaceState(null, '', '#tab=table&d=' + encodeBoard()); } catch (e) { }
+    if (btn) {
+      var old = btn.textContent;
+      btn.textContent = 'Скопировано';
+      setTimeout(function () { btn.textContent = old; }, 1600);
+    }
+    announce('Ссылка скопирована');
+  }
+
+  function clearBoardFlow() {
+    if (!board.slots.length) return;
+    if (!window.confirm('Убрать все карты со стола? Позиции шаблона останутся.')) return;
+    buildBoard(board.template);
+    refresh();
+  }
+
+  /* ---------- диалог позиции ---------- */
+  function slotAction(act, label) {
+    return '<button class="dlg-action" type="button" data-slot-act="' + act + '">' + label + '</button>';
+  }
+
+  function openSlotDialog(id, trigger) {
+    var s = slotById(id);
+    if (!s) return;
+    var card = s.cardId ? byId[s.cardId] : null;
+    var kids = childrenOf(id);
+    var title = slotLabel(s) + (card ? ' · ' + card.name : '');
+    $('#slotDlgTitle').textContent = title;
+
+    var html = '';
+    if (!card) {
+      html += slotAction('fill', 'Выбрать карту');
+      html += slotAction('label', 'Подпись позиции');
+    } else {
+      html += slotAction('replace', 'Заменить карту');
+      html += slotAction('label', 'Изменить подпись');
+      html += slotAction('clarify', 'Добавить уточнение');
+      if (s.parentId) {
+        html += slotAction('reparent', 'К другой карте');
+        html += slotAction('detach', 'Сделать отдельной позицией');
+      }
+      html += '<button class="dlg-action dlg-action--danger" type="button" data-slot-act="delete">' +
+        'Удалить позицию' + (kids.length ? ' и ' + kids.length + ' ' +
+          plural(kids.length, ['уточнение', 'уточнения', 'уточнений']) : '') + '</button>';
+    }
+    board.dialogSlot = id;
+    $('#slotDlgBody').innerHTML = html;
+    beginDialog($('#slotDlg'), trigger);
+  }
+
+  function deleteWithConfirm(id) {
+    var s = slotById(id);
+    if (!s) return;
+    var card = s.cardId ? byId[s.cardId] : null;
+    var kids = childrenOf(id);
+    var name = '«' + slotLabel(s) + '»' + (card ? ' (' + card.name + ')' : '');
+    var text;
+    if (kids.length) {
+      var names = kids.map(function (k) {
+        var c = k.cardId ? byId[k.cardId] : null;
+        return c ? c.name : 'пустая позиция';
+      });
+      text = 'Удалить ' + name + ' вместе с уточнениями (' + kids.length + '): ' +
+        names.join(', ') + '? Будут удалены и связи.';
+    } else {
+      text = 'Удалить ' + name + '?';
+    }
+    if (!window.confirm(text)) return;
+    deleteSlot(id);
+    refresh();
+    var next = document.querySelector('.slot-row-main, .slot-row-menu');
+    if (next) { try { next.focus({ preventScroll: true }); } catch (e) { } }
+  }
+
   /* ---------- инициализация ---------- */
   function init() {
     boardEl = $('#board');
+    listEl = $('#boardList');
     readingsEl = $('#bReadings');
     nodeBar = $('#nodeBar');
     pickerEl = $('#bpicker');
@@ -843,87 +1441,172 @@
     boardEl.addEventListener('pointerdown', onPointerDown);
     boardEl.addEventListener('pointermove', onPointerMove);
     boardEl.addEventListener('pointerup', onPointerUp);
-    boardEl.addEventListener('pointercancel', onPointerUp);
+    boardEl.addEventListener('pointercancel', onPointerCancel);
     boardEl.addEventListener('keydown', function (e) {
       if (e.key !== 'Enter' && e.key !== ' ') return;
       var el = e.target.closest('.slot');
       if (!el) return;
       e.preventDefault();
-      var s = slotById(el.dataset.id);
-      if (s && s.cardId) selectSlot(s.id);
-      else if (s) openPicker('fill', s.id);
+      handleSlotTap(el.dataset.id, el);
     });
 
-    $('#templateChips').addEventListener('click', function (e) {
-      var chip = e.target.closest('.template-chip');
-      if (!chip || chip.dataset.template === board.template) return;
-      var hasCards = board.slots.some(function (s) { return s.cardId; });
-      if (hasCards && !window.confirm('Сменить расклад? Карты со стола будут убраны.')) return;
-      buildBoard(chip.dataset.template);
-      renderBoard();
-      renderReadings();
-      centerBoard();
-      saveBoard();
+    /* шаблон: рабочий стол — чипы, телефон — кнопка «Сменить» */
+    function onTemplateClick(e) {
+      var chip = e.target.closest('[data-template]');
+      if (!chip) return;
+      chooseTemplate(chip.dataset.template);
+    }
+    $('#templateChips').addEventListener('click', onTemplateClick);
+    $('#changeTemplate').addEventListener('click', function () {
+      openTemplateDialog(this);
+    });
+    var tplDlg = $('#templateDlg');
+    if (tplDlg) tplDlg.addEventListener('click', function (e) {
+      if (e.target === tplDlg || e.target.closest('[data-dlg-close]')) { endDialog(tplDlg); return; }
+      var choice = e.target.closest('[data-template]');
+      if (choice) chooseTemplate(choice.dataset.template);
     });
 
-    $('#boardSettings').addEventListener('change', function (e) {
-      var id = e.target.id;
-      if (id === 'setWeek') { board.meta.weekStart = e.target.value || mondayISO(); renderBoard(); saveBoard(); }
-      if (id === 'setDate') { board.meta.date = e.target.value || todayISO(); renderBoard(); saveBoard(); }
-      if (id === 'setMonth') { board.meta.startMonth = e.target.value || thisMonth(); renderBoard(); saveBoard(); }
-      if (id === 'setCount') {
-        board.meta.monthCount = Number(e.target.value) || 3;
-        syncMonths();
-        renderBoard();
-        renderReadings();
-        saveBoard();
+    /* период */
+    var periodBar = $('#periodBar');
+    if (periodBar) periodBar.addEventListener('click', function (e) {
+      var btn = e.target.closest('[data-period]');
+      if (!btn) return;
+      var act = btn.dataset.period;
+      if (act === 'edit') {
+        board.settingsOpen = !board.settingsOpen;
+        renderSettings();
+        if (board.settingsOpen) {
+          var input = $('#boardSettings input, #boardSettings select');
+          if (input) input.focus();
+        }
+        return;
+      }
+      if (act === 'today') {
+        if (board.template === 'week') board.meta.weekStart = mondayISO();
+        else if (board.template === 'day3') board.meta.date = todayISO();
+        board.settingsOpen = false;
+        refresh();
       }
     });
 
+    var settingsEl = $('#boardSettings');
+    if (settingsEl) {
+      settingsEl.addEventListener('click', function (e) {
+        if (e.target.closest('[data-settings-done]')) {
+          board.settingsOpen = false;
+          renderSettings();
+        }
+      });
+      settingsEl.addEventListener('change', function (e) {
+        var target = e.target;
+        var id = target.id;
+        if (id === 'setWeek') {
+          var iso = target.value || todayISO();
+          board.meta.weekStart = mondayOf(iso);
+          refresh();
+        }
+        if (id === 'setDate') {
+          board.meta.date = target.value || todayISO();
+          refresh();
+        }
+        if (id === 'setMonth') {
+          board.meta.startMonth = target.value || thisMonth();
+          refresh();
+        }
+        if (id === 'setMonthNum' || id === 'setMonthYear') {
+          var num = Number($('#setMonthNum').value) || 1;
+          var year = Number($('#setMonthYear').value) || new Date().getFullYear();
+          board.meta.startMonth = year + '-' + pad2(num);
+          refresh();
+        }
+        if (id === 'setCount') {
+          changeMonthCount(Number(target.value) || 1);
+        }
+      });
+    }
+
+    function changeMonthCount(n) {
+      if (n === board.meta.monthCount) return;
+      if (n < board.meta.monthCount) {
+        var lost = board.slots.filter(function (s) {
+          return s.group && s.group.indexOf('m') === 0 && Number(s.group.slice(1)) >= n && s.cardId;
+        });
+        if (lost.length) {
+          var months = [];
+          for (var i = n; i < board.meta.monthCount; i++) months.push(monthLabel(board.meta.startMonth, i));
+          var ok = window.confirm('Уменьшить период до ' + n + ' ' +
+            plural(n, ['месяца', 'месяцев', 'месяцев']) + '? Будут убраны заполненные позиции: ' +
+            lost.length + ' — в ' + months.join(', ') + '.');
+          if (!ok) {
+            renderSettings();
+            return;
+          }
+        }
+        /* убираем позиции лишних месяцев вместе с их уточнениями */
+        board.slots.slice().forEach(function (s) {
+          if (s.group && s.group.indexOf('m') === 0 && Number(s.group.slice(1)) >= n) {
+            deleteSlot(s.id);
+          }
+        });
+      }
+      board.meta.monthCount = n;
+      syncMonths();
+      refresh();
+    }
+
+    /* действия стола */
     $('#addCardBtn').addEventListener('click', function () {
       var empty = board.slots.filter(function (s) { return !s.cardId && !s.parentId; })[0];
-      if (empty) openPicker('fill', empty.id);
-      else openPicker('add', null);
+      if (empty) openPicker('fill', empty.id, this);
+      else openPicker('add', null, this);
     });
 
     $('#addSlotBtn').addEventListener('click', function () {
       var pos = nextFreePosition();
       var s = makeSlot('Позиция ' + (mains().length + 1), pos.x, pos.y);
       board.slots.push(s);
-      renderBoard();
-      saveBoard();
+      refresh();
       selectSlot(s.id);
-      openLabel(s);
+      openLabel(s, this);
     });
 
     $('#alignBtn').addEventListener('click', function () {
       alignBoard();
-      renderBoard();
-      saveBoard();
+      refresh();
+      announce('Карты выровнены');
     });
 
-    $('#shareBoard').addEventListener('click', function () {
-      var url = location.origin + location.pathname + '#tab=table&d=' + encodeBoard();
-      var btn = $('#shareBoard');
-      try {
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(url);
-        }
-      } catch (e) { }
-      try { history.replaceState(null, '', '#tab=table&d=' + encodeBoard()); } catch (e) { }
-      btn.textContent = 'Скопировано';
-      setTimeout(function () { btn.textContent = 'Ссылка'; }, 1600);
+    $('#shareBoard').addEventListener('click', shareBoard);
+    $('#clearBoard').addEventListener('click', clearBoardFlow);
+
+    var menuBtn = $('#boardMenuBtn');
+    if (menuBtn) menuBtn.addEventListener('click', function () { openBoardMenu(this); });
+    var menuDlg = $('#boardMenu');
+    if (menuDlg) menuDlg.addEventListener('click', function (e) {
+      if (e.target === menuDlg || e.target.closest('[data-dlg-close]')) { closeBoardMenu(); return; }
+      var item = e.target.closest('[data-board-menu]');
+      if (!item) return;
+      var act = item.dataset.boardMenu;
+      if (act === 'slot') { closeBoardMenu(); $('#addSlotBtn').click(); }
+      if (act === 'align') { closeBoardMenu(); $('#alignBtn').click(); }
+      if (act === 'share') { closeBoardMenu(); shareBoard(); }
+      if (act === 'clear') { closeBoardMenu(); clearBoardFlow(); }
     });
 
-    $('#clearBoard').addEventListener('click', function () {
-      if (!board.slots.length) return;
-      if (!window.confirm('Убрать все карты со стола?')) return;
-      buildBoard(board.template);
-      renderBoard();
-      renderReadings();
-      saveBoard();
+    var readingsBtn = $('#readingsBtn');
+    if (readingsBtn) readingsBtn.addEventListener('click', function () {
+      var el = $('#bReadings');
+      if (!el) return;
+      var offset = window.matchMedia('(max-width: 767px)').matches ? 58 : 74;
+      var y = el.getBoundingClientRect().top + window.pageYOffset - offset;
+      var behavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+      window.scrollTo({ top: Math.max(0, y), behavior: behavior });
+      var first = el.querySelector('.read');
+      if (first) first.setAttribute('tabindex', '-1');
     });
 
+    /* выделение и перенос уточнений */
     nodeBar.addEventListener('click', function (e) {
       var btn = e.target.closest('[data-act]');
       if (!btn) return;
@@ -931,30 +1614,74 @@
       if (act === 'close') { deselect(); return; }
       var s = board.selected ? slotById(board.selected) : null;
       if (!s) return;
-      if (act === 'clarify') openPicker('clarify', s.id);
-      if (act === 'reparent') {
-        board.reparent = s.id;
-        boardEl.classList.add('is-reparenting');
-        $('#nodeBarTitle').textContent = 'Кликните карту-родителя';
-        return;
-      }
-      if (act === 'replace') openPicker('replace', s.id);
-      if (act === 'label') openLabel(s);
-      if (act === 'delete') {
-        deleteSlot(s.id);
-        renderBoard();
-        renderReadings();
-        saveBoard();
-      }
+      if (act === 'clarify') openPicker('clarify', s.id, btn);
+      if (act === 'reparent') { startReparent(s); return; }
+      if (act === 'replace') openPicker('replace', s.id, btn);
+      if (act === 'label') openLabel(s, btn);
+      if (act === 'delete') deleteWithConfirm(s.id);
       if (act === 'detach') {
-        s.parentId = null;
-        if (/^Уточнение/.test(s.label)) s.label = 'Позиция ' + (mains().length + 1);
-        renderBoard();
-        renderReadings();
-        saveBoard();
+        detachClarification(s);
+        refresh();
       }
     });
 
+    var reparentCancel = $('#reparentCancel');
+    if (reparentCancel) reparentCancel.addEventListener('click', cancelReparent);
+
+    /* список позиций */
+    if (listEl) listEl.addEventListener('click', function (e) {
+      var menu = e.target.closest('[data-slot-menu]');
+      if (menu) {
+        var mid = menu.dataset.slotMenu;
+        markListSelection(mid);
+        openSlotDialog(mid, menu);
+        return;
+      }
+      var mainBtn = e.target.closest('[data-slot-main]');
+      if (!mainBtn) return;
+      var id = mainBtn.dataset.slotMain;
+      var s = slotById(id);
+      if (!s) return;
+      if (board.reparent) { chooseParent(id); return; }
+      if (s.cardId) {
+        markListSelection(id);
+        openSlotDialog(id, mainBtn);
+      } else {
+        openPicker('fill', id, mainBtn);
+      }
+    });
+
+    /* диалог позиции */
+    var slotDlg = $('#slotDlg');
+    if (slotDlg) slotDlg.addEventListener('click', function (e) {
+      if (e.target === slotDlg || e.target.closest('[data-dlg-close]')) { endDialog(slotDlg); return; }
+      var btn = e.target.closest('[data-slot-act]');
+      if (!btn) return;
+      var id = board.dialogSlot;
+      var s = slotById(id);
+      if (!s) { endDialog(slotDlg); return; }
+      var act = btn.dataset.slotAct;
+      var rowEl = document.querySelector('[data-slot-main="' + id + '"]') ||
+        document.querySelector('[data-slot-menu="' + id + '"]') || btn;
+      if (act === 'delete') { endDialog(slotDlg, false); deleteWithConfirm(id); return; }
+      if (act === 'reparent') { endDialog(slotDlg, false); startReparent(s); return; }
+      if (act === 'detach') {
+        detachClarification(s);
+        endDialog(slotDlg, false);
+        refresh();
+        focusSlot(id);
+        return;
+      }
+      if (act === 'label') {
+        endDialog(slotDlg, false);
+        openLabel(s, rowEl);
+        return;
+      }
+      endDialog(slotDlg, false);
+      openPicker(act === 'clarify' ? 'clarify' : act, id, rowEl);
+    });
+
+    /* выбор карты */
     pickerGrid.addEventListener('click', function (e) {
       var btn = e.target.closest('.pick');
       if (btn) placeCard(btn.dataset.pick);
@@ -963,13 +1690,12 @@
     $('#bpickerRemove').addEventListener('click', function () {
       var s = board.picker.slotId ? slotById(board.picker.slotId) : null;
       if (s) s.cardId = null;
-      closePicker();
-      renderBoard();
-      renderReadings();
-      saveBoard();
+      closePicker(false);
+      refresh();
+      if (s) focusSlot(s.id);
     });
 
-    $('#bpickerClose').addEventListener('click', closePicker);
+    $('#bpickerClose').addEventListener('click', function () { closePicker(); });
     pickerEl.addEventListener('click', function (e) { if (e.target === pickerEl) closePicker(); });
     pickerSearch.addEventListener('input', function () { renderPickerGrid(pickerSearch.value); });
 
@@ -998,24 +1724,24 @@
       board.slots.push(s);
       board.selected = s.id;
       pickerEl.classList.remove('is-dragging');
-      closePicker();
-      renderBoard();
-      renderReadings();
-      saveBoard();
+      closePicker(false);
+      refresh();
+      focusSlot(s.id);
     });
 
+    /* подпись */
     $('#textSave').addEventListener('click', function () {
       var s = slotById(textModal.dataset.slot);
       if (s) {
         var v = ($('#textInput').value || '').trim();
         if (v) s.label = v;
-        closeLabel();
-        renderBoard();
-        renderReadings();
-        saveBoard();
+        var id = s.id;
+        closeLabel(false);
+        refresh();
+        focusSlot(id);
       }
     });
-    $('#textCancel').addEventListener('click', closeLabel);
+    $('#textCancel').addEventListener('click', function () { closeLabel(); });
     $('#textInput').addEventListener('keydown', function (e) {
       if (e.key === 'Enter') { e.preventDefault(); $('#textSave').click(); }
     });
@@ -1028,12 +1754,41 @@
       saveBoard();
     });
 
-    document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape') {
-        if (!pickerEl.hidden) closePicker();
-        if (textModal && !textModal.hidden) closeLabel();
-        if (board.selected) deselect();
+    /* вид «Позиции / Поле» */
+    var viewToggle = $('#boardViewToggle');
+    if (viewToggle) viewToggle.addEventListener('click', function (e) {
+      var btn = e.target.closest('[data-view]');
+      if (!btn) return;
+      board.view = btn.dataset.view === 'field' ? 'field' : 'list';
+      applyView();
+      if (board.view === 'field') {
+        var wrap = $('#boardWrap');
+        requestAnimationFrame(function () {
+          if (!wrap || wrap.hidden) return;
+          if (window.matchMedia('(max-width: 767px)').matches) wrap.scrollLeft = 0;
+          else centerBoard();
+        });
       }
+    });
+
+    window.addEventListener('resize', applyView);
+    window.addEventListener('orientationchange', function () {
+      setTimeout(applyView, 160);
+    });
+
+    document.addEventListener('keydown', function (e) {
+      if (e.key !== 'Escape') return;
+      var top = topDialog();
+      if (top) {
+        e.preventDefault();
+        if (top === pickerEl) closePicker();
+        else if (top === textModal) closeLabel();
+        else if (top === $('#boardMenu')) closeBoardMenu();
+        else endDialog(top);
+        return;
+      }
+      if (board.reparent) { cancelReparent(); return; }
+      if (board.selected) deselect();
     });
 
     /* старт: ссылка → сохранённый стол → шаблон по умолчанию */
@@ -1080,6 +1835,9 @@
 
   window.BOARD = {
     encode: function () { return encodeBoard(); },
-    reset: function (tpl) { buildBoard(tpl || 'situation3'); renderBoard(); renderReadings(); saveBoard(); }
+    reset: function (tpl) { buildBoard(tpl || 'situation3'); renderBoard(); renderReadings(); saveBoard(); },
+    state: function () { return board; },
+    snapshot: snapshot,
+    refresh: refresh
   };
 })();

@@ -2,8 +2,9 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="description" content="Библиотека значений карт Таро: 78 карт, старшие и младшие арканы, режим стола, разбор мастей и стихий.">
+<meta name="theme-color" content="#07060d">
 <title>Оракул — значения карт Таро</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='18' fill='%230b0916'/><path d='M50 16 L57 43 L84 50 L57 57 L50 84 L43 57 L16 50 L43 43 Z' fill='%23d9b978'/></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -15,11 +16,11 @@
 
 <header class="topbar">
   <div class="wrap topbar-inner">
-    <a class="brand" href="#">
+    <a class="brand" href="#" id="brandLink">
       <span class="brand-mark">✦</span>
       <span>
         <span class="brand-name">Оракул</span>
-        <span class="brand-sub" style="display:block">таро</span>
+        <span class="brand-sub">таро</span>
       </span>
     </a>
     <nav class="tabs" role="tablist" aria-label="Разделы">
@@ -30,16 +31,15 @@
   </div>
 </header>
 
-<main class="wrap">
+<main class="wrap" id="main">
 
   <!-- ============================ КАРТЫ ============================ -->
-  <section id="tab-cards" class="tab-panel" role="tabpanel">
+  <section id="tab-cards" class="tab-panel" role="tabpanel" aria-label="Карты">
 
-    <div class="hero">
+    <div class="hero hero--compact">
       <p class="eyebrow">78 карт · прямое положение</p>
-      <h1>Выберите карты — <em>увидите значения</em></h1>
-      <p>Отметьте карты из своего расклада. Справа сразу появятся значения, совет карты
-        и разбор: какие масти и стихии преобладают, о чём это говорит и как соединить карты в одну историю.</p>
+      <h1>Карты <em>и значения</em></h1>
+      <p class="hero-lead">Отметьте карты — значения и разбор появятся рядом.</p>
     </div>
 
     <div class="toolbar">
@@ -63,7 +63,7 @@
     </div>
 
     <div class="workspace">
-      <div class="library">
+      <div class="library" id="library">
         <div class="lib-head">
           <span class="lib-count" id="libCount">78 карт</span>
           <span class="lib-hint">нажмите на карту, чтобы добавить в расклад</span>
@@ -71,11 +71,12 @@
         <div class="lib-grid" id="libGrid"></div>
       </div>
 
-      <aside class="panel" id="panel" aria-live="polite">
+      <aside class="panel" id="panel" aria-label="Ваш расклад">
         <div class="panel-head">
           <div class="panel-title">Ваш расклад <span class="panel-count" id="panelCount"></span></div>
           <div class="panel-actions">
             <button class="icon-btn" id="clearBtn" type="button" hidden>Очистить</button>
+            <button class="panel-close" id="panelClose" type="button" aria-label="Закрыть расклад">×</button>
           </div>
         </div>
         <div class="panel-body" id="panelBody"></div>
@@ -84,32 +85,56 @@
   </section>
 
   <!-- ============================ СТОЛ ============================ -->
-  <section id="tab-table" class="tab-panel table-page" role="tabpanel" hidden>
+  <section id="tab-table" class="tab-panel table-page" role="tabpanel" aria-label="Стол" hidden>
 
     <div class="hero hero--table">
       <p class="eyebrow">режим стола</p>
       <h1>Раскладывайте <em>на столе</em></h1>
-      <p>Шаблон задаёт стартовые позиции, но не ограничивает число карт: добавляйте новые,
-        перетаскивайте по столу, привязывайте уточнения к любой карте и подписывайте позиции.</p>
+      <p class="hero-lead">Шаблон задаёт стартовые позиции, но не ограничивает число карт.</p>
     </div>
 
     <div class="board-toolbar">
+      <div class="template-current" id="templateCurrent">
+        <div class="template-current-text">
+          <span class="template-kicker">Шаблон</span>
+          <b id="tplName">3 карты</b>
+          <span id="tplNote">ситуация и дополнения</span>
+        </div>
+        <button class="b-btn" id="changeTemplate" type="button">Сменить</button>
+      </div>
+
       <div class="template-chips" id="templateChips" role="group" aria-label="Шаблон расклада"></div>
+
+      <div class="period-bar" id="periodBar"></div>
+      <div class="board-settings" id="boardSettings" hidden></div>
+
       <div class="board-actions">
         <button class="b-btn b-btn--primary" id="addCardBtn" type="button">+ Карта</button>
-        <button class="b-btn" id="addSlotBtn" type="button">+ Позиция</button>
-        <button class="b-btn" id="alignBtn" type="button">Выровнять</button>
-        <button class="b-btn" id="shareBoard" type="button">Ссылка</button>
-        <button class="b-btn" id="clearBoard" type="button">Очистить</button>
+        <button class="b-btn b-btn--gold" id="readingsBtn" type="button">Трактовка</button>
+        <button class="b-btn js-desktop-action" id="addSlotBtn" type="button">+ Позиция</button>
+        <button class="b-btn js-desktop-action" id="alignBtn" type="button">Выровнять</button>
+        <button class="b-btn js-desktop-action" id="shareBoard" type="button">Ссылка</button>
+        <button class="b-btn b-btn--danger js-desktop-action" id="clearBoard" type="button">Очистить</button>
+        <button class="b-btn b-btn--menu" id="boardMenuBtn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-label="Ещё действия">⋯</button>
       </div>
     </div>
 
-    <div class="board-settings" id="boardSettings" hidden></div>
+    <div class="reparent-hint" id="reparentHint" hidden>
+      <span id="reparentText"></span>
+      <button class="b-btn" id="reparentCancel" type="button">Отмена</button>
+    </div>
+
+    <div class="board-view-toggle" id="boardViewToggle" role="group" aria-label="Вид стола" hidden>
+      <button type="button" data-view="list" class="is-active">Позиции</button>
+      <button type="button" data-view="field">Поле</button>
+    </div>
+
+    <div class="board-list" id="boardList"></div>
 
     <div class="board-wrap" id="boardWrap">
       <div class="board" id="board"></div>
     </div>
-    <div class="board-status" id="boardStatus"></div>
+    <div class="board-status" id="boardStatus" role="status" aria-live="polite"></div>
 
     <div class="node-bar" id="nodeBar" hidden>
       <span class="node-bar-title" id="nodeBarTitle"></span>
@@ -128,106 +153,29 @@
   </section>
 
   <!-- ============================ СПРАВОЧНИК ============================ -->
-  <section id="tab-guide" class="tab-panel guide" role="tabpanel" hidden>
+  <section id="tab-guide" class="tab-panel guide" role="tabpanel" aria-label="Справочник" hidden>
 
     <div class="guide-head">
-      <p class="eyebrow">как читать расклад</p>
       <h1>Справочник</h1>
-      <p>Масти, стихии, числа, придворные карты и приёмы чтения — то, что превращает
-        набор карт в читаемый расклад. Значения одной карты мало: важно, чего в раскладе
-        больше, чего нет и как карты стоят рядом.</p>
+      <p class="guide-lead">Масти, стихии, числа, придворные карты и приёмы чтения расклада.</p>
     </div>
 
-    <div class="section">
-      <div class="section-title"><h2>Масти</h2><span class="rule"></span></div>
-      <div class="suit-grid" id="suitGrid"></div>
+    <div class="search guide-search" id="guideSearchWrap">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <circle cx="11" cy="11" r="7"></circle>
+        <path d="M16.5 16.5 L21 21"></path>
+      </svg>
+      <input id="guideSearch" type="search" autocomplete="off" spellcheck="false"
+             placeholder="Найти в справочнике" aria-label="Найти в справочнике">
+      <button class="search-clear" id="guideClear" type="button" aria-label="Очистить поиск">×</button>
     </div>
 
-    <div class="section">
-      <div class="section-title"><h2>Стихии</h2><span class="rule"></span></div>
-      <div class="elem-grid" id="elemGrid"></div>
-      <div class="ref-block" id="pairsWrap"></div>
-    </div>
-
-    <div class="section">
-      <div class="section-title"><h2>Числа</h2><span class="rule"></span></div>
-      <div class="note-box" id="familiesWrap" style="margin-bottom:16px"></div>
-      <div class="number-list" id="numberGrid"></div>
-    </div>
-
-    <div class="section">
-      <div class="section-title"><h2>Придворные карты</h2><span class="rule"></span></div>
-      <div class="court-grid" id="courtGrid"></div>
-      <div class="ref-block" id="kingsWrap"></div>
-    </div>
-
-    <div class="section">
-      <div class="section-title"><h2>Сигнификатор</h2><span class="rule"></span></div>
-      <div class="ref-block" id="significatorWrap"></div>
-    </div>
-
-    <div class="section">
-      <div class="section-title"><h2>Чего в раскладе нет</h2><span class="rule"></span></div>
-      <div class="ref-block" id="missingWrap"></div>
-    </div>
-
-    <div class="section">
-      <div class="section-title"><h2>Куда смотрят карты</h2><span class="rule"></span></div>
-      <div class="ref-block" id="gazeWrap"></div>
-    </div>
-
-    <div class="section">
-      <div class="section-title"><h2>Повторы карт</h2><span class="rule"></span></div>
-      <div class="ref-block" id="repeatsWrap"></div>
-    </div>
-
-    <div class="section">
-      <div class="section-title"><h2>Четыре слоя чтения</h2><span class="rule"></span></div>
-      <div class="ref-block" id="layersWrap"></div>
-    </div>
-
-    <div class="section">
-      <div class="section-title"><h2>Как читать расклад</h2><span class="rule"></span></div>
-      <div class="steps">
-        <div class="step">
-          <span class="step-num">1</span>
-          <div>
-            <h3>Сначала общая картина</h3>
-            <p>Посмотрите на масти и стихии, не читая отдельные карты. Много Мечей — тема про мысли и конфликты.
-              Много Кубков — про чувства. Жезлы — про вдохновение и действие, Пентакли — про деньги и быт.
-              И отдельно отметьте, какой масти нет совсем.</p>
-          </div>
-        </div>
-        <div class="step">
-          <span class="step-num">2</span>
-          <div>
-            <h3>Потом старшие арканы</h3>
-            <p>Один-два старших аркана — есть важный урок. Больше половины — ситуация крупнее бытового эпизода,
-              и решает её сам этап, а не ваша ловкость. Помните: старшая карта даёт принцип, младшая — ситуацию.</p>
-          </div>
-        </div>
-        <div class="step">
-          <span class="step-num">3</span>
-          <div>
-            <h3>Затем позиции</h3>
-            <p>Каждая карта отвечает на свой вопрос: что было, что есть, что советуют, чем закончится.
-              Не смешивайте ответы — читайте по одной позиции.</p>
-          </div>
-        </div>
-        <div class="step">
-          <span class="step-num">4</span>
-          <div>
-            <h3>Соберите историю</h3>
-            <p>Соедините значения в одно предложение: «в основе конфликт, совет — уйти, итог — облегчение».
-              Если карты спорят между собой, доверяйте общей картине, а не одной карте.</p>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <div class="note-box">
-      <b>Только прямое положение.</b> Все значения на этом сайте даны для прямого положения карт —
-      так, как вы привыкли делать расклады. Перевёрнутые значения не используются.
+    <div class="guide-layout">
+      <aside class="guide-nav" aria-label="Темы справочника">
+        <div class="guide-results" id="guideResults" hidden></div>
+        <div id="guideTopics"></div>
+      </aside>
+      <div class="guide-detail" id="guideDetail" aria-live="polite"></div>
     </div>
   </section>
 
@@ -240,7 +188,24 @@
   </div>
 </footer>
 
-<button class="jump-btn" id="jumpBtn" type="button">Смотреть значения <span aria-hidden="true">↓</span></button>
+<button class="jump-btn" id="jumpBtn" type="button">Расклад <span id="jumpCount">0</span></button>
+
+<div class="sheet-backdrop" id="panelBackdrop" hidden></div>
+
+<nav class="bottom-nav" id="bottomNav" aria-label="Разделы">
+  <button class="bn-item is-active" data-tab="cards" type="button" aria-current="page">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="7" height="7" rx="1.5"/><rect x="14" y="4" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+    <span>Карты</span>
+  </button>
+  <button class="bn-item" data-tab="table" type="button">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="6.5" height="9" rx="1.5"/><rect x="12.5" y="5" width="6.5" height="9" rx="1.5"/><path d="M3 18h18"/></svg>
+    <span>Стол</span>
+  </button>
+  <button class="bn-item" data-tab="guide" type="button">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H19v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 18.5V5.5"/><path d="M9 7h6"/></svg>
+    <span>Справочник</span>
+  </button>
+</nav>
 
 <!-- выбор карты для стола -->
 <div class="picker" id="bpicker" hidden>
@@ -253,12 +218,45 @@
       <button class="picker-close" id="bpickerClose" type="button" aria-label="Закрыть">×</button>
     </div>
     <div class="picker-search">
-      <input id="bpickerSearch" type="search" placeholder="Поиск карты: «Мечей», «Пентакли», «Туз»…" autocomplete="off">
+      <input id="bpickerSearch" type="search" placeholder="Поиск карты: «Мечей», «Пентакли», «Туз»…" autocomplete="off" aria-label="Поиск карты">
     </div>
     <div class="picker-grid" id="bpickerGrid"></div>
     <div class="picker-foot">
       <button class="icon-btn" id="bpickerRemove" type="button">Убрать карту</button>
     </div>
+  </div>
+</div>
+
+<!-- список шаблонов -->
+<div class="dlg" id="templateDlg" hidden>
+  <div class="dlg-panel" role="dialog" aria-modal="true" aria-labelledby="templateDlgTitle">
+    <div class="dlg-head">
+      <h3 id="templateDlgTitle">Шаблон расклада</h3>
+      <button class="dlg-close" type="button" data-dlg-close aria-label="Закрыть">×</button>
+    </div>
+    <div class="dlg-body" id="templateDlgBody"></div>
+  </div>
+</div>
+
+<!-- действия с позицией -->
+<div class="dlg" id="slotDlg" hidden>
+  <div class="dlg-panel" role="dialog" aria-modal="true" aria-labelledby="slotDlgTitle">
+    <div class="dlg-head">
+      <h3 id="slotDlgTitle">Позиция</h3>
+      <button class="dlg-close" type="button" data-dlg-close aria-label="Закрыть">×</button>
+    </div>
+    <div class="dlg-body" id="slotDlgBody"></div>
+  </div>
+</div>
+
+<!-- меню стола -->
+<div class="dlg" id="boardMenu" hidden>
+  <div class="dlg-panel" role="dialog" aria-modal="true" aria-labelledby="boardMenuTitle">
+    <div class="dlg-head">
+      <h3 id="boardMenuTitle">Действия стола</h3>
+      <button class="dlg-close" type="button" data-dlg-close aria-label="Закрыть">×</button>
+    </div>
+    <div class="dlg-body" id="boardMenuBody"></div>
   </div>
 </div>
 
@@ -279,6 +277,7 @@
 <script src="js/cards.js"></script>
 <script src="js/reference.js"></script>
 <script src="js/app.js"></script>
+<script src="js/guide.js"></script>
 <script src="js/board.js"></script>
 </body>
 </html>
