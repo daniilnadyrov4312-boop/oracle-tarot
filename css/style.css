@@ -764,6 +764,19 @@ button { font: inherit; color: inherit; }
   line-height: 1.62;
   color: #d6d0c6;
 }
+.card-everyday {
+  margin: 10px 0 0;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--ink);
+}
+.card-everyday b {
+  display: block;
+  margin-bottom: 2px;
+  color: var(--gold-bright);
+  font-size: 12px;
+  font-weight: 600;
+}
 .sel-advice {
   margin: 9px 0 0;
   padding-left: 10px;

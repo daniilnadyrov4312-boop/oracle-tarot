@@ -14,6 +14,7 @@
   var cardImage = O.cardImage;
   var emblemSVG = O.emblemSVG;
   var miniCard = O.miniCard;
+  var everydayHTML = O.everydayHTML;
   var suitLabel = O.suitLabel;
   var summaryHTML = O.summaryHTML;
 
@@ -1540,6 +1541,7 @@
         '<div class="clar-top"><span class="clar-num">уточнение ' + (i + 1) + '</span>' +
           '<span class="clar-name">' + c.name + '</span></div>' +
         '<p class="clar-meaning">' + c.meaning + '</p>' +
+        everydayHTML(c) +
         '<p class="clar-advice">' + c.advice + '</p>' +
       '</div>';
     }).join('');
@@ -1558,6 +1560,7 @@
       '</div>' +
       '<p class="read-lens"><b>' + slotLabel(slot) + ':</b> ' + card.keywords.slice(0, 4).join(', ') + '.</p>' +
       '<p class="read-meaning">' + card.meaning + '</p>' +
+      everydayHTML(card) +
       '<p class="read-advice"><b>Совет карты</b>' + card.advice + '</p>' +
       (clar ? '<div class="clar-list"><span class="clar-head">Уточнения</span>' + clar + '</div>' : '') +
     '</article>';

@@ -421,6 +421,10 @@
     return SPREADS[0];
   }
 
+  function everydayHTML(card) {
+    return '<p class="card-everyday"><b>В обычной жизни</b> ' + card.everyday + '</p>';
+  }
+
   function selCardHTML(card, index) {
     var spread = currentSpread();
     var posName = spread.positions[index] || null;
@@ -443,6 +447,7 @@
       '</div>' +
       '<ul class="kw">' + card.keywords.map(function (k) { return '<li>' + k + '</li>'; }).join('') + '</ul>' +
       '<p class="sel-meaning">' + card.meaning + '</p>' +
+      everydayHTML(card) +
       '<p class="sel-advice"><b>Совет карты</b>' + card.advice + '</p>' +
     '</article>';
   }
@@ -1036,6 +1041,7 @@
       '</div>' +
       '<p class="read-lens"><b>' + slot.lens + ':</b> ' + card.keywords.slice(0, 4).join(', ') + '.</p>' +
       '<p class="read-meaning">' + card.meaning + '</p>' +
+      everydayHTML(card) +
       '<p class="read-advice"><b>Совет карты</b>' + card.advice + '</p>' +
     '</article>';
   }
@@ -1269,6 +1275,7 @@
     cardImage: cardImage,
     emblemSVG: emblemSVG,
     miniCard: miniCard,
+    everydayHTML: everydayHTML,
     suitLabel: suitLabel,
     analyze: analyze,
     summaryHTML: summaryHTML,
